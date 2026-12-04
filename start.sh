@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 LANIP="$(sed -n "s/.*export const LAN_IP = '\([^']*\)'.*/\1/p" src/config/lan.js | head -n 1)"
-[ -n "$LANIP" ] || LANIP="192.168.68.9"
+[ -n "$LANIP" ] || LANIP="192.168.68.76"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "[X] 未找到 Node.js。"

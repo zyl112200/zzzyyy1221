@@ -12,7 +12,7 @@ set "SERVER__ADDRESS="
 
 set "LANIP="
 for /f "tokens=2 delims='" %%i in ('findstr /r /c:"export const LAN_IP" "..\src\config\lan.js" 2^>nul') do set "LANIP=%%i"
-if not defined LANIP set "LANIP=192.168.68.9"
+if not defined LANIP set "LANIP=192.168.68.76"
 
 echo ============================================================
 echo   Backend  : http://%LANIP%:8080

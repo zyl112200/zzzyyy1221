@@ -15,7 +15,7 @@ import {
   ANTI_ADDICTION, remainingMinutes, isWeekend, localDateKey
 } from '../data/identity.js'
 import {
-  loadRealname, saveRealname, loadPlayState, savePlayState
+  loadRealname, saveRealname, loadPlayState
 } from '../api/identityApi.js'
 
 const emit = defineEmits(['toast'])

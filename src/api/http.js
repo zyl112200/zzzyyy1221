@@ -2,7 +2,7 @@
  * 统一请求层：在线后端 / 本地引擎 双通道
  * ---------------------------------------------------------------
  * 默认为「在线模式」：页面由 HTTP 服务提供时，所有 /api 请求发往局域网后端
- * （http://192.168.68.9:8080），由 Spring Boot 处理，数据落库、多设备共享。
+ * （http://192.168.68.76:8080），由 Spring Boot 处理，数据落库、多设备共享。
  *
  * 模式说明（mode：auto | server | local）：
  *   · auto（默认）：HTTP 打开 → 探测后端健康检查，通了走 server，不通自动退回 local；
@@ -14,7 +14,7 @@
  *   1. 网址参数：?api=server / ?api=local（会记到 localStorage）
  *   2. 控制台：localStorage.setItem('bikini_api_mode', 'server')
  *   3. 控制台恢复自动：localStorage.removeItem('bikini_api_mode')
- *   4. 指定其它后端地址：localStorage.setItem('bikini_api_base', 'http://192.168.68.9:8080')
+ *   4. 指定其它后端地址：localStorage.setItem('bikini_api_base', 'http://192.168.68.76:8080')
  */
 import { localCall } from './localEngine.js'
 import { BACKEND_ORIGIN, DEV_PORT, WEB_PORT } from '../config/lan.js'

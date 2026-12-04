@@ -20,7 +20,7 @@ if not defined MYSQL_PASSWORD set "MYSQL_PASSWORD=123456"
 
 set "LANIP="
 for /f "tokens=2 delims='" %%i in ('findstr /r /c:"export const LAN_IP" "..\src\config\lan.js" 2^>nul') do set "LANIP=%%i"
-if not defined LANIP set "LANIP=192.168.68.9"
+if not defined LANIP set "LANIP=192.168.68.76"
 
 echo ============================================================
 echo   Backend (MySQL) : http://%LANIP%:8080

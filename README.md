@@ -42,12 +42,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 局域网 IP | `192.168.68.9` |
-| 前端在线站点 | `http://192.168.68.9:8081` |
-| 前端开发服务器 | `http://192.168.68.9:5173` |
-| 后端 API | `http://192.168.68.9:8080` |
-| 后端健康检查 | `http://192.168.68.9:8080/api/health` |
-| H2 控制台（h2 profile） | `http://192.168.68.9:8080/h2-console` |
+| 局域网 IP | `192.168.68.76` |
+| 前端在线站点 | `http://192.168.68.76:8081` |
+| 前端开发服务器 | `http://192.168.68.76:5173` |
+| 后端 API | `http://192.168.68.76:8080` |
+| 后端健康检查 | `http://192.168.68.76:8080/api/health` |
+| H2 控制台（h2 profile） | `http://192.168.68.76:8080/h2-console` |
 
 ## 一键启动（在线浏览，局域网可访问）
 
@@ -63,8 +63,8 @@
 
 启动后：
 
-- 本机访问 `http://localhost:8081`，局域网访问 `http://192.168.68.9:8081`
-- 前端的 `/api` 请求由网页服务反向代理到 `http://192.168.68.9:8080`，浏览器侧同源，**不涉及跨域**
+- 本机访问 `http://localhost:8081`，局域网访问 `http://192.168.68.76:8081`
+- 前端的 `/api` 请求由网页服务反向代理到 `http://192.168.68.76:8080`，浏览器侧同源，**不涉及跨域**
 - **后端没启动也不影响打开**：页面会先探测 `/api/health`，探测不到就自动降级到浏览器内本地引擎（`localStorage` 存档）
 - 默认账号：`spongebob` / `123456`（MySQL 库、H2 与本地引擎都预置；MySQL 中 spongebob 有 20.02 万金币）
 
@@ -76,10 +76,10 @@
 
 ```bash
 npm install      # 仅首次需要网络
-npm run dev      # 本机 http://localhost:5173 ／ 局域网 http://192.168.68.9:5173
+npm run dev      # 本机 http://localhost:5173 ／ 局域网 http://192.168.68.76:5173
 ```
 
-开发服务器已绑定 `0.0.0.0` 并把 `/api` 代理到 `http://192.168.68.9:8080`，所以：
+开发服务器已绑定 `0.0.0.0` 并把 `/api` 代理到 `http://192.168.68.76:8080`，所以：
 
 - 后端在跑 → 页面走真实后端（在线）
 - 后端没跑 → 自动降级到本地引擎，照样能调试
@@ -92,8 +92,8 @@ npm run online    # 等价于 npm run build + node serve-lan.mjs
 npm run serve     # 用已有 dist 直接起服务
 ```
 
-- 服务监听 `0.0.0.0:8081`，局域网访问 `http://192.168.68.9:8081`
-- `/api` 由该服务反向代理到 `http://192.168.68.9:8080`（同源，无需 CORS）
+- 服务监听 `0.0.0.0:8081`，局域网访问 `http://192.168.68.76:8081`
+- `/api` 由该服务反向代理到 `http://192.168.68.76:8080`（同源，无需 CORS）
 - 换端口：`node serve-lan.mjs --port 8082`
 - 也支持 `npm run preview`（Vite 预览，`0.0.0.0:4173`，同样带 `/api` 代理）
 
@@ -113,15 +113,15 @@ unset SERVER__PORT              # Windows: set SERVER__PORT=
 mvnw spring-boot:run
 ```
 
-- 后端地址 `http://192.168.68.9:8080`，已绑定 `0.0.0.0`，局域网可达
-- 连通性自检：浏览器打开 `http://192.168.68.9:8080/api/health`，返回 `code: 200` 即正常
+- 后端地址 `http://192.168.68.76:8080`，已绑定 `0.0.0.0`，局域网可达
+- 连通性自检：浏览器打开 `http://192.168.68.76:8080/api/health`，返回 `code: 200` 即正常
 - 跨域：`CorsConfig` 用 `allowedOriginPatterns` 放行 `192.168.*.*` / `10.*.*.*` / `172.*.*.*` / `localhost` 的任意端口
-- 前端连后端无需配置：开发服务器与在线站点都自带 `/api` 代理；直连后端时前端会自己拼 `http://192.168.68.9:8080`
+- 前端连后端无需配置：开发服务器与在线站点都自带 `/api` 代理；直连后端时前端会自己拼 `http://192.168.68.76:8080`
 - **MySQL 持久化模式（默认，数据落库、多设备共享）**：
   - 默认数据源 `127.0.0.1:3306/spongebob_db`（root/123456），见 `application.yml`
-  - 若后端跑在别的机器上连本机 MySQL，用环境变量 `MYSQL_URL` 覆盖即可，例如 `MYSQL_URL=jdbc:mysql://192.168.68.9:3306/spongebob_db`，并需在 MySQL 里给 root 授权该来源 IP
+  - 若后端跑在别的机器上连本机 MySQL，用环境变量 `MYSQL_URL` 覆盖即可，例如 `MYSQL_URL=jdbc:mysql://192.168.68.76:3306/spongebob_db`，并需在 MySQL 里给 root 授权该来源 IP
   - 账号密码可用 `MYSQL_USER` / `MYSQL_PASSWORD` 覆盖
-- **H2 内存库模式（兜底，无 MySQL 时用，重启数据清空）**：双击 `start-backend.bat`，或命令行 `mvnw -Dspring-boot.run.profiles=h2 spring-boot:run`；H2 控制台 `http://192.168.68.9:8080/h2-console`（已开启 `web-allow-others`）
+- **H2 内存库模式（兜底，无 MySQL 时用，重启数据清空）**：双击 `start-backend.bat`，或命令行 `mvnw -Dspring-boot.run.profiles=h2 spring-boot:run`；H2 控制台 `http://192.168.68.76:8080/h2-console`（已开启 `web-allow-others`）
 - 商店目录 / 爆率配置（`catch_rate` 表）/ AI 预设问答（`ai_dialog` 表）在 H2 与 MySQL 两套初始化脚本里都已写入
 - 后端没启动时前端自动降级到本地引擎，两套模式的接口契约一致
 
@@ -304,7 +304,7 @@ mvnw spring-boot:run
 
 前端所有 `/api/*` 请求由 `src/api/http.js` 分发：
 
-- **在线后端**（默认）：页面经 HTTP 打开 → 先探测 `/api/health` → 通则全部请求打到后端（`http://192.168.68.9:8080`），数据落库、多设备共享
+- **在线后端**（默认）：页面经 HTTP 打开 → 先探测 `/api/health` → 通则全部请求打到后端（`http://192.168.68.76:8080`），数据落库、多设备共享
 - **本地引擎**（降级）：后端探测失败，或显式 `?api=local` → 由 `src/api/localEngine.js` 在浏览器内处理，存档在 `localStorage`
 
 两种通道的请求 / 返回结构与下表完全一致，所以页面代码在两者之间可以无缝切换。
@@ -417,7 +417,7 @@ mvnw spring-boot:run
 > 仙钓道途回归测试：`node bond_smoke_test.mjs`（灵契目录 / 结契升星 / 出战位 / 灵池扩建 / 图鉴大成 / bondFx，15 项）。
 > 实名/防沉迷回归测试：`node identity_smoke_test.mjs`（验证码 / 身份证校验位 / 成年判定 / 脱敏 / 宵禁 / 时长，52 项）。
 > **金币同步回归测试：`node sync_smoke_test.mjs`（13 项，固化双重发币 / 差额 clamp / 幂等修复）**。
-> 新功能端到端验证：`node verify-features.mjs`（经 `192.168.68.9:8081` 代理实测后端地图、选图持久化、10 任务、真人报名匹配）。
+> 新功能端到端验证：`node verify-features.mjs`（经 `192.168.68.76:8081` 代理实测后端地图、选图持久化、10 任务、真人报名匹配）。
 
 ### 已修复的金币一致性问题
 
@@ -455,8 +455,8 @@ npm run online             # 构建 + 起局域网服务（推荐）
 
 | 现象 | 处理 |
 | --- | --- |
-| 其它设备打不开 `http://192.168.68.9:8081` | Windows 防火墙放行 Node / 8081、8080 端口（首次运行会弹窗，选「允许专用网络」） |
-| 页面能开但一直提示连不上后端 | 确认后端在跑：浏览器打开 `http://192.168.68.9:8080/api/health` 应返回 200 |
+| 其它设备打不开 `http://192.168.68.76:8081` | Windows 防火墙放行 Node / 8081、8080 端口（首次运行会弹窗，选「允许专用网络」） |
+| 页面能开但一直提示连不上后端 | 确认后端在跑：浏览器打开 `http://192.168.68.76:8080/api/health` 应返回 200 |
 | 后端在跑，前端却进了本地存档 | 浏览器里可能留了 `bikini_api_mode=local`，执行 `localStorage.removeItem('bikini_api_mode')` 后刷新 |
 | 端口被占用 | 网页服务：`node serve-lan.mjs --port 8082`；后端：`application.yml` 里改 `server.port` |
 | 本机 IP 变了（换 WiFi / DHCP） | 只改 `src/config/lan.js` 的 `LAN_IP`，然后重启服务与后端、重新 `npm run build` |

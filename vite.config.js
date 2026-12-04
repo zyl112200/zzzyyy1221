@@ -4,7 +4,7 @@ import { BACKEND_ORIGIN, DEV_PORT } from './src/config/lan.js'
 
 // 说明：
 // - 本项目已改为「在线浏览」形态：由 HTTP 服务（dev / 静态站点）提供页面，
-//   局域网内任意设备可通过 http://192.168.68.9:<端口> 访问。
+//   局域网内任意设备可通过 http://192.168.68.76:<端口> 访问。
 // - server.host / preview.host = 0.0.0.0：监听所有网卡，手机、其他电脑都能连。
 // - proxy 把前端的 /api 转发到局域网后端（地址取自 src/config/lan.js）。
 //   浏览器侧始终同源请求，天然没有跨域问题。
@@ -54,9 +54,10 @@ export default defineConfig({
       output: {
         format: 'iife',
         name: 'XianDiaoApp',
-        entryFileNames: 'assets/index.js',
-        chunkFileNames: 'assets/[name].js',
-        assetFileNames: 'assets/[name].[ext]'
+        // 内容指纹：每次构建文件名都变，避免浏览器强缓存旧代码导致改动看不到
+        entryFileNames: 'assets/index.[hash].js',
+        chunkFileNames: 'assets/[name].[hash].js',
+        assetFileNames: 'assets/[name].[hash].[ext]'
       }
     }
   }

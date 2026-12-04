@@ -3,8 +3,8 @@
  * ---------------------------------------------------------------
  * 作用：
  *   1. 把 vite build 产物 dist/ 通过 HTTP 对外提供，局域网任何设备都能浏览；
- *   2. 把 /api 反向代理到后端 http://192.168.68.9:8080，浏览器侧同源，不涉及跨域；
- *   3. 监听 0.0.0.0，手机 / 其它电脑直接访问 http://192.168.68.9:8081 即可。
+ *   2. 把 /api 反向代理到后端 http://192.168.68.76:8080，浏览器侧同源，不涉及跨域；
+ *   3. 监听 0.0.0.0，手机 / 其它电脑直接访问 http://192.168.68.76:8081 即可。
  *
  * 用法：
  *   npm run online          # 先 build 再启动
@@ -121,8 +121,8 @@ function serveStatic(req, res) {
   res.writeHead(200, {
     'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
     'Content-Length': stat.size,
-    // HTML 不缓存，assets 带内容指纹的可以直接缓存
-    'Cache-Control': file.endsWith('.html') ? 'no-cache' : 'public, max-age=86400'
+    // 验收期一律不缓存：避免改了代码却一直看到旧页面
+    'Cache-Control': 'no-store'
   })
   createReadStream(file).pipe(res)
 }

@@ -6,7 +6,7 @@ cd /d "%~dp0"
 REM LAN IP is read from src\config\lan.js so it only needs to be changed there.
 set "LANIP="
 for /f "tokens=2 delims='" %%i in ('findstr /r /c:"export const LAN_IP" "src\config\lan.js" 2^>nul') do set "LANIP=%%i"
-if not defined LANIP set "LANIP=192.168.68.9"
+if not defined LANIP set "LANIP=192.168.68.76"
 
 echo ============================================================
 echo   Bikini Bottom Fishing - online browsing (LAN)

@@ -214,6 +214,15 @@ const berserk = ref(false)
 const flash = ref(false)
 const burst = ref(null)
 
+// ---- 拉锯对抗核心：鱼会实时抢线，玩家必须判断方向对抗 ----
+const fishPull = ref(0)        // 鱼当前拉拽强度 0~1（越高越难收）
+const fishSurge = ref(false)   // 鱼是否正在猛冲（短窗口）
+const pullDir = ref(1)         // 鱼冲刺方向：1=向右冲，-1=向左冲
+const playerDir = ref(0)       // 玩家对抗方向：1=向右拉，-1=向左拉，0=未拉
+const counterState = ref('idle') // idle / good / bad：对抗评价
+let pullTarget = 0.3           // fishPull 的平滑目标
+let surgeLeft = 0              // 当前冲刺剩余秒数
+
 let rafHandle = null
 let lastTs = 0
 let waitTimer = null
@@ -226,6 +235,8 @@ let berserkRolled = false
 // 鱼会朝某个方向冲刺，屏幕抖动方向与手机震动节奏都跟随这个方向
 const shakeX = ref(0)
 const shakeY = ref(0)
+const shakeRot = ref(0)      // 镜头轻微旋转，让拉扯更有临场感
+const fishLeap = ref(false)  // 鱼跃出水面瞬间
 let shakeAmp = 0        // 当前震动强度（px），随时间指数衰减
 let shakeDirX = 1       // 鱼当前冲刺方向（单位向量）
 let shakeDirY = 0
@@ -233,9 +244,14 @@ let shakeSeed = 0
 let berserkFlipAcc = 0  // 暴走换向计时
 let berserkFlipGap = 0.2
 
-const pageStyle = computed(() => ({
-  transform: shakeX.value || shakeY.value ? `translate(${shakeX.value}px, ${shakeY.value}px)` : undefined
-}))
+const pageStyle = computed(() => {
+  const active = Math.abs(shakeX.value) + Math.abs(shakeY.value) + Math.abs(shakeRot.value)
+  if (!active) return undefined
+  // 轻微放大 3% 盖住旋转露出的边缘
+  return {
+    transform: `translate(${shakeX.value.toFixed(2)}px, ${shakeY.value.toFixed(2)}px) rotate(${shakeRot.value.toFixed(2)}deg) scale(1.03)`
+  }
+})
 
 /** 手机振动能力（桌面浏览器不支持时自动降级为纯屏幕抖动） */
 const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
@@ -274,8 +290,10 @@ function randomFishDir() {
  * @param amp  震动幅度（px）
  * @param vib  振动节奏，单次数值或 [震,停,震…] 数组
  */
-function kick(amp = 8, vib = 40) {
-  randomFishDir()
+function kick(amp = 8, vib = 40, dir = null) {
+  // dir 指定时，鱼的冲刺方向与镜头震动方向严格一致，玩家才能判断该往哪拉
+  if (dir === null || dir === 0) randomFishDir()
+  else { shakeDirX = dir; shakeDirY = 0 }
   shakeAmp = Math.max(shakeAmp, amp)
   shakeSeed = Math.random() * 1000
   // 鱼也朝这个方向猛冲
@@ -313,17 +331,20 @@ const equippedRodSprite = computed(() => {
   const id = profile.equippedRodId
   return (id && rodSprite(id)) || rodSprite(1) // 未装备时回退到写实初级钓竿，避免卡通 SVG
 })
-/** 体型随重量对数增长：1 斤小鱼 ~0.8，百万斤巨物 ~2.6 */
+/** 体型随重量对数增长：小鱼 ~0.7，巨物 ~1.5（鱼是配角，不能挡住鱼线与拉扯画面） */
 const fishScale = computed(() => {
   const w = encounter.value ? encounter.value.weight : 1
-  const s = 0.55 + Math.log10(Math.max(0.5, w) + 1) * 0.34
-  return Math.min(2.6, Math.max(0.6, s))
+  const s = 0.62 + Math.log10(Math.max(0.5, w) + 1) * 0.28
+  return Math.min(1.5, Math.max(0.62, s))
 })
+/** 鱼的基准宽度随视口缩放：普通鱼约占屏宽 1/8，巨物不超过 1/5 */
+const fishBaseWidth = computed(() => Math.min(viewport.w * 0.13, 190))
 const fishStyle = computed(() => ({
   left: (fishPos.x * 100).toFixed(2) + '%',
   top: (fishPos.y * 100).toFixed(2) + '%',
-  width: Math.round(195 * fishScale.value) + 'px',
+  width: Math.round(fishBaseWidth.value * fishScale.value) + 'px',
   transform: `translate(-50%, -50%) scaleX(${fishPos.face}) rotate(${fishPos.wig.toFixed(1)}deg)`
+    + (fishLeap.value ? ' translateY(-34px) scale(1.2)' : '')
 }))
 
 /** 等待 / 咬钩阶段的巡游动画（此时搏鱼 RAF 尚未启动） */
@@ -331,13 +352,14 @@ function swimLoop(ts) {
   if (phase.value !== 'waiting' && phase.value !== 'bite') return
   const t = ts / 1000
   const biting = phase.value === 'bite'
-  const tx = 0.5 + Math.sin(t * (biting ? 1.6 : 0.7)) * (biting ? 0.14 : 0.3)
-  const ty = (biting ? 0.66 : 0.68) + Math.sin(t * 1.3) * 0.08
+  const tx = 0.5 + Math.sin(t * (biting ? 1.9 : 1.0)) * (biting ? 0.17 : 0.33)
+  const ty = (biting ? 0.6 : 0.62) + Math.sin(t * 1.3) * 0.09
   fishPos.x += (tx - fishPos.x) * 0.025
   fishPos.y += (ty - fishPos.y) * 0.025
   const dir = Math.cos(t * (biting ? 1.6 : 0.7))
   if (Math.abs(dir) > 0.15) fishPos.face = dir > 0 ? 1 : -1
   fishPos.wig = Math.sin(t * (biting ? 12 : 8)) * (biting ? 9 : 6)
+  updateLine(ts)
   swimRaf = requestAnimationFrame(swimLoop)
 }
 
@@ -348,7 +370,7 @@ function stopSwim() {
 
 function resetFish() {
   fishPos.x = 0.22
-  fishPos.y = 0.7
+  fishPos.y = 0.62
   fishPos.face = 1
   fishPos.wig = 0
   fishVelX = 0
@@ -356,6 +378,87 @@ function resetFish() {
 }
 
 const BOB = { x: 800, y: 642 }
+
+// ---------------- 真实拉扯：鱼线动力学 / 抛竿飞行 / 水花 ----------------
+// SVG 用 xMidYMid slice 铺满视口，鱼是 DOM 百分比定位；换算到 SVG 坐标系，鱼线才能真正拴在鱼身上
+const viewport = reactive({ w: 1600, h: 900 })
+function syncViewport() {
+  viewport.w = window.innerWidth || 1600
+  viewport.h = window.innerHeight || 900
+}
+const fishSvg = computed(() => {
+  const scale = Math.max(viewport.w / 1600, viewport.h / 900) || 1
+  const offX = (viewport.w - 1600 * scale) / 2
+  const offY = (viewport.h - 900 * scale) / 2
+  return {
+    x: (fishPos.x * viewport.w - offX) / scale,
+    y: (fishPos.y * viewport.h - offY) / scale
+  }
+})
+
+// 鱼线路径逐帧生成：张力越高越绷直、抖动越小幅度高频；搏鱼时终点跟着鱼走
+const lineD = ref('M 1185 458 Q 1000 600 800 642')
+const lineHot = computed(() => tension.value > 82)
+let lineTick = 0
+function updateLine(ts) {
+  const tip = rodTip.value
+  const t = Math.min(1, tension.value / 100)
+  const fighting = phase.value === 'fight'
+  const end = fighting ? fishSvg.value : { x: BOB.x, y: BOB.y }
+  const dx = end.x - tip.x
+  const dy = end.y - tip.y
+  const len = Math.hypot(dx, dy) || 1
+  const nx = -dy / len            // 线的法向（左右甩动方向）
+  lineTick++
+  // 张力越低垂得越厉害；鱼拽得越猛线越绷直、甩动越剧烈
+  const pull = fighting ? fishPull.value : 0
+  const sag = (1 - t) * (fighting ? 95 : 150) * (1 - pull * 0.75)
+  const wave = fighting ? 6 + t * 16 + pull * 24 + (berserk.value ? 12 : 0) : 3.5
+  const ph = ts * 0.013 + lineTick * 0.13
+  const w1 = Math.sin(ph) * wave
+  const w2 = Math.sin(ph + 2.3) * wave * 0.9
+  const c1x = tip.x + dx * 0.34 + nx * w1
+  const c1y = tip.y + dy * 0.34 + sag * 0.5 + w1 * 0.25
+  const c2x = tip.x + dx * 0.68 + nx * w2
+  const c2y = tip.y + dy * 0.68 + sag * 0.85 + w2 * 0.25
+  lineD.value = `M ${tip.x.toFixed(1)} ${tip.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`
+}
+
+// 抛竿飞行物（鱼饵从竿尖飞向浮漂的抛物线）
+const castFlight = ref(null)
+let castRaf = null
+function flyBait() {
+  cancelAnimationFrame(castRaf)
+  const tip = rodTip.value
+  const sx = tip.x, sy = tip.y
+  let t0 = 0
+  const dur = 640
+  const step = (ts) => {
+    if (!t0) t0 = ts
+    const p = Math.min(1, (ts - t0) / dur)
+    const e = 1 - Math.pow(1 - p, 2)
+    castFlight.value = {
+      x: sx + (BOB.x - sx) * e,
+      y: sy + (BOB.y - sy) * e - Math.sin(p * Math.PI) * 200
+    }
+    if (p < 1) castRaf = requestAnimationFrame(step)
+    else {
+      castFlight.value = null
+      splashAt(BOB.x, BOB.y, 1.25)
+      beep(190, 0.13, 'sine', 0.04, 80)
+    }
+  }
+  castRaf = requestAnimationFrame(step)
+}
+
+// 水花粒子：鱼冲刺 / 咬钩 / 落水 / 上鱼时激起
+const splashes = ref([])
+let splashSeq = 0
+function splashAt(x, y, scale = 1) {
+  const id = ++splashSeq
+  splashes.value.push({ id, x: Math.round(x), y: Math.round(y), scale })
+  setTimeout(() => { splashes.value = splashes.value.filter((s) => s.id !== id) }, 900)
+}
 
 function showToast(msg) {
   toastMessage.value = msg
@@ -422,6 +525,36 @@ const rodGrip = {
   y: ROD_GEO.y + ROD_GEO.size * ROD_GEO.gripY
 }
 
+// 抛竿 / 抬竿时整根竿子的挥动角度（叠加在搏鱼下压之上）
+const rodSwing = ref(0)
+let swingRaf = null
+function swingRod(frames, dur = 640) {
+  cancelAnimationFrame(swingRaf)
+  let t0 = 0
+  const step = (ts) => {
+    if (!t0) t0 = ts
+    const p = Math.min(1, (ts - t0) / dur)
+    let deg = frames[frames.length - 1].deg
+    for (let i = 1; i < frames.length; i++) {
+      if (p <= frames[i].p) {
+        const a = frames[i - 1], b = frames[i]
+        deg = a.deg + (b.deg - a.deg) * ((p - a.p) / (b.p - a.p || 1))
+        break
+      }
+    }
+    rodSwing.value = deg
+    if (p < 1) swingRaf = requestAnimationFrame(step)
+    else rodSwing.value = 0
+  }
+  swingRaf = requestAnimationFrame(step)
+}
+// 抛竿：向后蓄力 → 猛地前甩 → 阻尼回弹
+const swingCast = () => swingRod([{ p: 0, deg: 0 }, { p: 0.26, deg: 28 }, { p: 0.58, deg: -20 }, { p: 1, deg: 0 }], 680)
+// 咬钩：短促抬竿刺鱼
+const swingHook = () => swingRod([{ p: 0, deg: 0 }, { p: 0.3, deg: 18 }, { p: 1, deg: 0 }], 380)
+// 上鱼：大幅抬竿收线
+const swingLand = () => swingRod([{ p: 0, deg: 0 }, { p: 0.28, deg: 34 }, { p: 1, deg: 0 }], 560)
+
 /** 搏鱼时鱼竿绕握把下压的角度（度） */
 const rodBendDeg = computed(() => {
   const t = Math.min(1, tension.value / 100)
@@ -430,7 +563,7 @@ const rodBendDeg = computed(() => {
 
 /** 写实立绘的 SVG transform（水平翻转 + 绕握把下压） */
 const rodImageTransform = computed(() =>
-  `rotate(${rodBendDeg.value.toFixed(2)} ${rodGrip.x} ${rodGrip.y}) translate(${rodFlipX} 0) scale(-1 1)`
+  `rotate(${(rodBendDeg.value + rodSwing.value).toFixed(2)} ${rodGrip.x} ${rodGrip.y}) translate(${rodFlipX} 0) scale(-1 1)`
 )
 
 /** 写实立绘模式下竿尖的屏幕坐标；无立绘时沿用原 SVG 竿尖 */
@@ -441,7 +574,7 @@ const rodTip = computed(() => {
     // 翻转后竿尖基准位置，再绕握把旋转 bendDeg
     const bx = ROD_GEO.x + ROD_GEO.size * ROD_GEO.tipX
     const by = ROD_GEO.y + ROD_GEO.size * ROD_GEO.tipY
-    const a = rodBendDeg.value * Math.PI / 180
+    const a = (rodBendDeg.value + rodSwing.value) * Math.PI / 180
     const dx = bx - rodGrip.x
     const dy = by - rodGrip.y
     return {
@@ -449,20 +582,13 @@ const rodTip = computed(() => {
       y: rodGrip.y + dx * Math.sin(a) + dy * Math.cos(a)
     }
   }
-  return { x: 1185 - bend * 95, y: 458 + bend * 190 }
+  return { x: 1185 - bend * 95 + rodSwing.value * 1.4, y: 458 + bend * 190 - rodSwing.value * 2 }
 })
 const rodPath = computed(() => {
   const tip = rodTip.value
   return `M 1512 902 C 1408 792, 1302 618, ${tip.x} ${tip.y}`
 })
 const inWater = computed(() => ['waiting', 'bite', 'fight'].includes(phase.value))
-const linePath = computed(() => {
-  const tip = rodTip.value
-  const t = Math.min(1, tension.value / 100)
-  const mx = (tip.x + BOB.x) / 2
-  const my = (tip.y + BOB.y) / 2 + 70 * (1 - t)
-  return `M ${tip.x} ${tip.y} Q ${mx} ${my} ${BOB.x} ${BOB.y}`
-})
 
 // ---------------- 抛竿流程 ----------------
 function clearTimers() {
@@ -493,6 +619,8 @@ async function cast() {
   resetFish()
   stopVibrate()
   sfxCast()
+  swingCast()
+  flyBait()
 
   try {
     const res = await castApi(username, selectedBaitId.value, selectedMapId.value, blessing.value, bondFx.value)
@@ -534,7 +662,10 @@ function scheduleBite() {
     if (phase.value !== 'waiting') return
     phase.value = 'bite'
     sfxBite()
+    swingHook()
     vibrate(90)
+    kick(12, [90, 40, 130])
+    splashAt(BOB.x, BOB.y, 1.4)
     // 潮汐真诀可延长提竿命中窗口
     biteTimer = setTimeout(() => {
       if (phase.value === 'bite') {
@@ -555,11 +686,19 @@ function strike() {
 function startFight() {
   phase.value = 'fight'
   stopSwim()
-  tension.value = 22
+  tension.value = 20
   progress.value = 0
   berserk.value = false
   berserkRolled = false
   holding.value = false
+  // 拉锯对抗初始化
+  fishPull.value = 0.25
+  fishSurge.value = false
+  pullDir.value = Math.random() < 0.5 ? -1 : 1
+  playerDir.value = 0
+  counterState.value = 'idle'
+  pullTarget = 0.25
+  surgeLeft = 0
   pullAcc = 0
   pullInterval = 1.5 + Math.random() * 1.1
   berserkFlipAcc = 0
@@ -569,10 +708,11 @@ function startFight() {
   shakeY.value = 0
   // 中钩瞬间鱼被拉向浮漂附近
   fishPos.x = 0.5 + (Math.random() - 0.5) * 0.2
-  fishPos.y = 0.68
+  fishPos.y = 0.62
   fishVelX = (Math.random() - 0.5) * 30
   fishVelY = -8
   lastTs = 0
+  splashAt(fishSvg.value.x, fishSvg.value.y, 1.1)
   cancelAnimationFrame(rafHandle)
   rafHandle = requestAnimationFrame(loop)
 }
@@ -590,47 +730,77 @@ function loop(ts) {
   const power = enc ? enc.rodPower : 1
 
   const sb = skillBonus.value
-  let reelSpeed = 30 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
-  let tensionRise = 16 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
-  let tensionDrop = 34
-  let pullStrength = 7 * (0.5 + diff * 0.5)
+  const reelSpeed = 13 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
+  const tensionRise = 9 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
+  const tensionDrop = 42
+  const dragSpeed = 18        // 鱼每秒能抢走的进度
+  const hardPullTension = 26  // 鱼猛拽时还硬拉的张力惩罚
 
-  if (berserk.value) {
-    reelSpeed *= 0.74
-    tensionRise *= 1.5
-    pullStrength *= 1.8
-  }
-
-  if (holding.value) {
-    // 张力处于安全区时收线更快
-    const safe = tension.value >= 30 && tension.value <= 78
-    progress.value += reelSpeed * dt * (safe ? 1.15 : 0.95)
-    tension.value += tensionRise * dt
-  } else {
-    tension.value -= tensionDrop * dt
-    progress.value -= 0.35 * dt
-  }
-
-  // 鱼的周期性挣扎：朝随机方向猛冲，屏幕跟随震动 + 手机短震
+  // ---- 鱼的拉拽节奏：平时一顿一顿，周期性猛冲（有明确方向） ----
   pullAcc += dt
+  if (surgeLeft > 0) {
+    surgeLeft -= dt
+    if (surgeLeft <= 0) {
+      fishSurge.value = false
+      pullTarget = 0.18 + Math.random() * 0.18
+    }
+  }
   if (pullAcc >= pullInterval) {
     pullAcc = 0
-    pullInterval = 1.2 + Math.random() * 1.3
-    tension.value += pullStrength * (0.7 + Math.random() * 0.7)
-    if (berserk.value) kick(10 + Math.random() * 6, [70, 30, 110])
-    else kick(5 + Math.random() * 4, 40)
+    pullInterval = 1.0 + Math.random() * 1.2
+    // 发起猛冲：先定方向，镜头震动与鱼窜动严格同向，玩家据此判断该往哪拉
+    pullDir.value = Math.random() < 0.5 ? -1 : 1
+    fishSurge.value = true
+    surgeLeft = berserk.value ? 0.9 + Math.random() * 0.6 : 0.55 + Math.random() * 0.4
+    pullTarget = berserk.value ? 0.92 : 0.68 + Math.random() * 0.2
+    const amp = berserk.value ? 14 + Math.random() * 8 : 9 + Math.random() * 6
+    kick(amp, berserk.value ? [70, 30, 110] : 40, pullDir.value)
+    // 冲刺瞬时冲击张力：方向按对时能靠对抗抵消，按错就必须松手
+    tension.value += (berserk.value ? 12 : 7) * (0.7 + Math.random() * 0.6)
+    splashAt(fishSvg.value.x, fishSvg.value.y, berserk.value ? 1.25 : 0.9)
     beep(90, 0.12, 'triangle', 0.03)
+  }
+  // 冲刺间隙的疲惫窗口：拉拽减弱，是玩家收线的机会
+  if (!fishSurge.value && pullAcc > pullInterval * 0.5) {
+    pullTarget = Math.min(pullTarget, 0.12 + Math.random() * 0.12)
+  }
+  fishPull.value += (pullTarget - fishPull.value) * Math.min(1, dt * 7)
+
+  // ---- 收线 = 玩家收线 − 鱼抢线；对抗方向正确才高效且安全 ----
+  // 鱼往右冲(1) → 玩家往左拉(-1) 才是正确对抗；同向硬拉会飙升张力
+  const align = playerDir.value === 0 ? 0 : (playerDir.value === -pullDir.value ? 1 : -1)
+  counterState.value = !holding.value || playerDir.value === 0 ? 'idle' : (align === 1 ? 'good' : 'bad')
+
+  if (holding.value) {
+    const reelEff = align === 1 ? 1.4 : (align === -1 ? 0.45 : 0.85)
+    const dragEff = align === 1 ? 0.35 : 1
+    // 鱼抢线力度大时，就算按住收线进度也会倒退 —— 这就是拉锯
+    progress.value += reelSpeed * dt * reelEff - fishPull.value * dragSpeed * dt * dragEff
+    let tRise = tensionRise + fishPull.value * hardPullTension
+    if (align === 1) {
+      // 对抗正确 = 巧劲卸力：张力不升反降，这是玩家做对操作的正反馈
+      tension.value -= (10 + fishPull.value * 6) * dt
+    } else if (align === -1) {
+      // 逆着鱼的冲劲硬拉：张力飙升，逼玩家松手或换向
+      tension.value += tRise * 1.9 * dt
+    } else {
+      // 没对抗：张力持续累积
+      tension.value += tRise * dt
+    }
+  } else {
+    tension.value -= tensionDrop * dt
+    // 松手泄力，但鱼会把线拖回去
+    progress.value -= fishPull.value * dragSpeed * dt * 0.8
   }
 
   if (berserk.value) {
-    // 暴走持续施压
-    tension.value += pullStrength * 0.55 * dt
-    // 暴走狂震：鱼频繁换向乱冲，屏幕朝当前方向猛震 + 手机狂野节奏
+    // 暴走持续施压 + 频繁换向狂震（方向仍与鱼一致）
+    tension.value += fishPull.value * 5 * dt
     berserkFlipAcc += dt
     if (berserkFlipAcc >= berserkFlipGap) {
       berserkFlipAcc = 0
       berserkFlipGap = 0.14 + Math.random() * 0.2
-      kick(9 + Math.random() * 8, berserkVibe())
+      kick(12 + Math.random() * 9, berserkVibe(), pullDir.value)
       beep(60 + Math.random() * 60, 0.08, 'sawtooth', 0.04)
     }
   }
@@ -640,7 +810,7 @@ function loop(ts) {
     berserkRolled = true
     if (Math.random() < (enc ? enc.berserkChance : 0.3)) {
       berserk.value = true
-      kick(14, [200, 60, 260])
+      kick(18, [200, 60, 260])
       beep(70, 0.5, 'sawtooth', 0.08, 40)
     }
   }
@@ -659,16 +829,18 @@ function loop(ts) {
   if (progress.value < 0) progress.value = 0
 
   // 屏幕震动衰减：抖动方向始终跟随鱼当前冲刺方向（沿方向往复 + 垂直微抖）
-  shakeAmp *= Math.exp(-7 * dt)
+  shakeAmp *= Math.exp(-4.6 * dt)
   if (shakeAmp > 0.2) {
     const t = ts / 1000 + shakeSeed
     const along = Math.sin(t * 42) * shakeAmp
     const across = Math.sin(t * 67) * shakeAmp * 0.35
     shakeX.value = shakeDirX * along - shakeDirY * across
     shakeY.value = shakeDirY * along + shakeDirX * across
+    shakeRot.value = Math.sin(t * 31) * shakeAmp * 0.11
   } else {
     shakeX.value = 0
     shakeY.value = 0
+    shakeRot.value = 0
   }
 
   // 鱼的游动挣扎：跟随冲刺方向猛冲 + 阻尼 + 边界反弹 + 缓慢巡游
@@ -679,11 +851,23 @@ function loop(ts) {
   fishPos.y += fishVelY * dt * 0.008
   if (fishPos.x < 0.14) { fishPos.x = 0.14; fishVelX = Math.abs(fishVelX) }
   if (fishPos.x > 0.86) { fishPos.x = 0.86; fishVelX = -Math.abs(fishVelX) }
-  if (fishPos.y < 0.52) { fishPos.y = 0.52; fishVelY = Math.abs(fishVelY) }
-  if (fishPos.y > 0.84) { fishPos.y = 0.84; fishVelY = -Math.abs(fishVelY) }
+  if (fishPos.y < 0.46) { fishPos.y = 0.46; fishVelY = Math.abs(fishVelY) }
+  if (fishPos.y > 0.78) { fishPos.y = 0.78; fishVelY = -Math.abs(fishVelY) }
   if (fishVelX > 4) fishPos.face = 1
   else if (fishVelX < -4) fishPos.face = -1
   fishPos.wig = Math.sin(ts / 1000 * (berserk.value ? 16 : 9)) * (berserk.value ? 14 : 7)
+
+  // 收线与鱼的挣扎形成拉锯：进度越高，鱼被持续拖向近岸
+  const pull = progress.value / 100
+  fishPos.x += (0.5 - fishPos.x) * pull * 0.95 * dt
+  fishPos.y += (0.58 - fishPos.y) * pull * 0.95 * dt
+  // 暴走或临近上岸时鱼跃出水面
+  if ((berserk.value || progress.value > 84) && Math.random() < 0.9 * dt) {
+    fishLeap.value = true
+    splashAt(fishSvg.value.x, fishSvg.value.y, 1.35)
+    setTimeout(() => { fishLeap.value = false }, 420)
+  }
+  updateLine(ts)
 
   rafHandle = requestAnimationFrame(loop)
 }
@@ -703,6 +887,7 @@ function onSnap() {
 function onLanded() {
   stopLoop()
   holding.value = false
+  swingLand()
   vibrate([60, 50, 60, 50, 180])
   settleOutcome(true, 'NONE')
 }
@@ -724,6 +909,26 @@ function startHold() {
 
 function stopHold() {
   holding.value = false
+}
+
+// ---- 方向对抗：鱼往右冲就往左拉 ----
+// 键盘 A/← 向左拉，D/→ 向右拉；鼠标按住收线的同时用键盘对抗
+function setPullDir(dir) {
+  if (phase.value !== 'fight') return
+  playerDir.value = dir
+  if (dir !== 0 && dir === -pullDir.value) vibrate(15)
+}
+function onFightKey(e) {
+  if (phase.value !== 'fight') return
+  const k = (e.key || '').toLowerCase()
+  if (k === 'a' || k === 'arrowleft') { e.preventDefault(); playerDir.value = -1 }
+  else if (k === 'd' || k === 'arrowright') { e.preventDefault(); playerDir.value = 1 }
+}
+function offFightKey(e) {
+  const k = (e.key || '').toLowerCase()
+  const releasedDir = (k === 'a' || k === 'arrowleft') ? -1 : (k === 'd' || k === 'arrowright') ? 1 : 0
+  // 只有松开"当前正在拉的方向"才归零，避免换方向时误清
+  if (releasedDir !== 0 && releasedDir === playerDir.value) playerDir.value = 0
 }
 
 // ---------------- 结算 ----------------
@@ -828,6 +1033,10 @@ function fmtWeight(w) {
 }
 
 onMounted(() => {
+  syncViewport()
+  window.addEventListener('resize', syncViewport)
+  window.addEventListener('keydown', onFightKey)
+  window.addEventListener('keyup', offFightKey)
   loadProfile()
   loadMaps()
   // 洞天状态（本命法宝等级 → 抛竿 blessing）；失败也不影响钓鱼
@@ -847,6 +1056,11 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncViewport)
+  window.removeEventListener('keydown', onFightKey)
+  window.removeEventListener('keyup', offFightKey)
+  cancelAnimationFrame(castRaf)
+  cancelAnimationFrame(swingRaf)
   clearTimers()
   stopLoop()
   stopSwim()
@@ -890,7 +1104,7 @@ onBeforeUnmount(() => {
       <div
         v-if="inWater && encounter"
         class="fish-sprite"
-        :class="[`ph-${phase}`, { frantic: berserk && phase === 'fight' }]"
+        :class="[`ph-${phase}`, { frantic: berserk && phase === 'fight', leap: fishLeap }]"
         :style="fishStyle"
       >
         <img v-if="fishSprite" :src="fishSprite" :alt="encounter.fishName" draggable="false" />
@@ -911,8 +1125,13 @@ onBeforeUnmount(() => {
           </linearGradient>
         </defs>
 
-        <!-- 鱼线 -->
-        <path v-if="inWater" class="fishing-line" :d="linePath" fill="none" />
+        <!-- 鱼线：随张力绷紧/松弛，搏鱼时拴在挣扎的鱼身上 -->
+        <path v-if="inWater" class="fishing-line" :class="{ hot: lineHot }" :d="lineD" fill="none" />
+        <!-- 抛竿飞行中的鱼饵 -->
+        <g v-if="castFlight" class="bait-flight">
+          <circle :cx="castFlight.x" :cy="castFlight.y" r="9" fill="#ffe082" stroke="#fff8e1" stroke-width="2" />
+          <circle :cx="castFlight.x" :cy="castFlight.y" r="3" fill="#e65100" />
+        </g>
 
         <!-- 浮漂 -->
         <g v-if="inWater" class="bobber" :class="{ dip: phase === 'bite' }">
@@ -923,6 +1142,16 @@ onBeforeUnmount(() => {
         <g v-if="inWater" class="ripples">
           <circle cx="800" cy="648" r="14" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2" />
           <circle cx="800" cy="648" r="14" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2" />
+        </g>
+
+        <!-- 拉扯水花：鱼每次发力都炸开水面 -->
+        <g class="impact-splashes" aria-hidden="true">
+          <g v-for="s in splashes" :key="s.id" class="impact" :style="{ transform: `translate(${s.x}px, ${s.y}px) scale(${s.scale})` }">
+            <circle class="ring" r="10" fill="none" stroke="#eaf6ff" stroke-width="3" />
+            <circle class="drop d1" r="5" fill="#fff" />
+            <circle class="drop d2" r="4" fill="#bbdefb" />
+            <circle class="drop d3" r="4.5" fill="#fff" />
+          </g>
         </g>
 
         <!-- 鱼竿：优先显示当前装备的写实立绘（随装备切换、搏鱼下压），无立绘时回退通用 SVG -->
@@ -1076,6 +1305,19 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-else-if="phase === 'fight'" class="fight-ui">
+        <!-- 鱼的冲刺方向提示：这是玩家判断该往哪拉的唯一依据 -->
+        <div class="surge-banner" :class="{ surge: fishSurge, good: counterState === 'good', bad: counterState === 'bad' }">
+          <template v-if="fishSurge">
+            <span class="surge-arrow">{{ pullDir === 1 ? '→' : '←' }}</span>
+            <span class="surge-text">鱼往{{ pullDir === 1 ? '右' : '左' }}猛冲！按 {{ pullDir === 1 ? 'A / ←' : 'D / →' }} 反向拉</span>
+          </template>
+          <template v-else>
+            <span class="surge-text calm">鱼在喘息 · 趁现在收线</span>
+          </template>
+          <span v-if="counterState === 'good'" class="counter-tag good">对抗中 ✓</span>
+          <span v-else-if="counterState === 'bad'" class="counter-tag bad">方向反了 ✗</span>
+        </div>
+        <div class="snap-warning" v-if="tension > 78">⚠ 鱼线将断 · 松手泄力！</div>
         <div class="meters">
           <div class="meter">
             <div class="m-label"><span>鱼线张力</span><span :class="{ hot: tension > 78 }">{{ Math.round(tension) }}%</span></div>
@@ -1085,11 +1327,24 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="meter">
-            <div class="m-label"><span>收线进度</span><span>{{ Math.round(progress) }}%</span></div>
+            <div class="m-label"><span>收线进度</span><span :class="{ losing: fishPull > 0.6 && holding && counterState !== 'good' }">{{ Math.round(progress) }}%{{ fishPull > 0.6 && holding && counterState !== 'good' ? ' ↓' : '' }}</span></div>
             <div class="track">
               <div class="fill progress-fill" :style="{ width: progress + '%' }"></div>
             </div>
           </div>
+        </div>
+        <!-- 左右对抗按钮：鼠标按住收线的同时用键盘 A/D；触屏可双指同时按住 -->
+        <div class="dir-controls">
+          <button
+            class="dir-btn" :class="{ active: playerDir === -1 }"
+            @pointerdown.prevent="setPullDir(-1)" @pointerup.prevent="setPullDir(0)"
+            @pointerleave="setPullDir(0)" @pointercancel="setPullDir(0)"
+          >← 向左拉 <em>A</em></button>
+          <button
+            class="dir-btn" :class="{ active: playerDir === 1 }"
+            @pointerdown.prevent="setPullDir(1)" @pointerup.prevent="setPullDir(0)"
+            @pointerleave="setPullDir(0)" @pointercancel="setPullDir(0)"
+          ><em>D</em> 向右拉 →</button>
         </div>
         <button
           class="reel-btn"
@@ -1099,7 +1354,12 @@ onBeforeUnmount(() => {
           @pointerleave="stopHold"
           @pointercancel="stopHold"
         >
-          {{ holding ? '收线中…松手可泄力' : '按住收线' }}
+          <svg class="reel-gear" :class="{ spin: holding }" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.4" />
+            <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+            <path d="M12 1v4M12 19v4M1 12h4M19 12h4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M19.8 4.2L17 7M7 17l-2.8 2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          {{ holding ? '收线中…松手可泄力' : '按住收线 + A/D 对抗' }}
         </button>
       </div>
 
@@ -1346,10 +1606,24 @@ onBeforeUnmount(() => {
   filter: drop-shadow(0 18px 24px rgba(0, 20, 40, .55)) drop-shadow(0 0 18px rgba(120, 200, 255, .18));
 }
 .fishing-line {
-  stroke: rgba(255,255,255,.85);
-  stroke-width: 2.2;
-  filter: drop-shadow(0 0 4px rgba(255,255,255,.55));
+  stroke: #d8f6ff;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(150, 230, 255, .95)) drop-shadow(0 0 13px rgba(80, 180, 255, .6));
 }
+/* 断线临界：鱼线绷红高频颤动 */
+.fishing-line.hot { stroke: #ff5a3c; stroke-width: 4.8; filter: drop-shadow(0 0 10px #ff3d00) drop-shadow(0 0 18px rgba(255, 80, 40, .7)); animation: lineShiver .07s linear infinite; }
+@keyframes lineShiver { 0% { transform: translate(-1.5px, .5px); } 100% { transform: translate(1.5px, -.5px); } }
+.bait-flight { filter: drop-shadow(0 0 8px #ffd54f); }
+/* 拉扯水花粒子 */
+.impact-splashes { pointer-events: none; }
+.impact .ring { transform-box: fill-box; transform-origin: center; animation: impactRing .75s ease-out forwards; }
+.impact .drop { transform-box: fill-box; transform-origin: center; animation: impactDrop .75s ease-out forwards; }
+.impact .d1 { --dx: -16px; --dy: -34px; }
+.impact .d2 { --dx: 18px; --dy: -26px; }
+.impact .d3 { --dx: 2px; --dy: -42px; }
+@keyframes impactRing { 0% { transform: scale(.3); opacity: .95; } 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes impactDrop { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; } }
 /* ---------- 水中可见的鱼 ---------- */
 .fish-sprite {
   position: absolute; z-index: 3;
@@ -1357,21 +1631,29 @@ onBeforeUnmount(() => {
   will-change: transform, left, top;
   filter: drop-shadow(0 10px 16px rgba(0, 12, 28, .5));
 }
+/* 水下聚光：让主角鱼从背景里跳出来 */
+.fish-sprite::before {
+  content: ''; position: absolute; inset: -14% -10%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(120, 220, 255, .22) 0%, rgba(120, 220, 255, .08) 45%, transparent 70%);
+  pointer-events: none;
+}
 .fish-sprite img {
   width: 100%; display: block;
   transition: filter .35s, opacity .35s;
 }
-/* 等待：水下巡游，仍能看清轮廓 */
-.fish-sprite.ph-waiting img { filter: brightness(.88) saturate(.9) contrast(1.05) blur(.3px); opacity: .82; }
+/* 等待：水下巡游，提亮加冷光描边，轮廓清楚 */
+.fish-sprite.ph-waiting img { filter: brightness(1.05) saturate(1.06) contrast(1.08) drop-shadow(0 0 12px rgba(150, 225, 255, .7)); opacity: 1; }
 /* 咬钩：逼近浮漂 */
-.fish-sprite.ph-bite img { filter: brightness(.96) saturate(1.02) contrast(1.05); opacity: .94; }
+.fish-sprite.ph-bite img { filter: brightness(1.1) saturate(1.1) contrast(1.1) drop-shadow(0 0 14px rgba(160, 235, 255, .8)); opacity: 1; }
 /* 搏鱼：清晰可见地挣扎 */
-.fish-sprite.ph-fight img { filter: brightness(1) saturate(1.08) contrast(1.05); opacity: 1; }
+.fish-sprite.ph-fight img { filter: brightness(1.12) saturate(1.12) contrast(1.1) drop-shadow(0 0 18px rgba(170, 240, 255, .9)); opacity: 1; }
 /* 暴走：发红光、更亮 */
 .fish-sprite.frantic img {
   filter: brightness(.95) saturate(1.15) drop-shadow(0 0 16px rgba(255, 96, 48, .85));
   opacity: 1;
 }
+/* 跃出水面：提到最上层并镀一层水光 */
+.fish-sprite.leap { z-index: 10; filter: drop-shadow(0 0 22px rgba(255, 190, 120, .8)) brightness(1.18); }
 .fish-emoji { font-size: 64px; display: block; filter: brightness(.8); }
 .bobber { animation: bobFloat 2.4s ease-in-out infinite; }
 .bobber.dip { animation: bobDip .35s ease-out infinite; }
@@ -1578,7 +1860,48 @@ onBeforeUnmount(() => {
 }
 @keyframes strikeGlow { from { box-shadow: 0 7px 0 #8e0000, 0 0 0 rgba(255,80,80,0); } to { box-shadow: 0 7px 0 #8e0000, 0 0 34px rgba(255,80,80,.8); } }
 
-.fight-ui { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.fight-ui { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+/* 鱼冲刺方向提示：拉锯的核心信息 */
+.surge-banner {
+  align-self: center; display: flex; align-items: center; gap: 8px;
+  min-height: 34px; padding: 5px 14px; border-radius: 12px;
+  background: rgba(6, 32, 54, .82); border: 1px solid rgba(120, 200, 255, .45);
+  font-size: 14px; font-weight: 800; color: #d7f1ff;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3);
+  transition: background .15s, border-color .15s;
+}
+.surge-banner.surge {
+  background: rgba(180, 50, 20, .9); border-color: #ff9a5c;
+  animation: surgePulse .32s ease-in-out infinite alternate;
+}
+@keyframes surgePulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+.surge-banner.good { background: rgba(24, 110, 70, .92); border-color: #6ee7a8; animation: none; }
+.surge-banner.bad { background: rgba(190, 24, 24, .95); border-color: #ff7a7a; animation: none; }
+.surge-arrow { font-size: 26px; line-height: 1; color: #ffd166; text-shadow: 0 0 12px #ff9f1c; }
+.surge-text { white-space: nowrap; }
+.surge-text.calm { color: #9fe6c0; font-weight: 700; }
+.counter-tag { font-size: 12px; padding: 2px 8px; border-radius: 8px; white-space: nowrap; }
+.counter-tag.good { background: #2e9e6b; color: #fff; }
+.counter-tag.bad { background: #c62828; color: #fff; }
+.m-label .losing { color: #ff8a65; font-weight: 800; }
+/* 左右对抗按钮 */
+.dir-controls { display: flex; gap: 10px; }
+.dir-btn {
+  flex: 1; padding: 12px 6px; border: 1px solid rgba(140, 220, 255, .5); border-radius: 14px;
+  background: linear-gradient(180deg, rgba(30, 80, 120, .9), rgba(10, 45, 75, .9));
+  color: #e6f7ff; font-size: 15px; font-weight: 800; cursor: pointer;
+  touch-action: none; transition: transform .08s, background .1s, box-shadow .1s;
+  box-shadow: 0 4px 0 rgba(2, 30, 55, .9);
+}
+.dir-btn em {
+  display: inline-block; margin: 0 3px; padding: 1px 6px; border-radius: 5px;
+  background: rgba(255,255,255,.18); font-style: normal; font-size: 12px;
+}
+.dir-btn.active {
+  transform: translateY(3px); box-shadow: 0 1px 0 rgba(2, 30, 55, .9);
+  background: linear-gradient(180deg, #ffd54f, #ff9800); color: #3b2000;
+  border-color: #ffe082;
+}
 .meters { display: flex; flex-direction: column; gap: 10px; }
 .m-label { display: flex; justify-content: space-between; font-size: 12px; color: #cfe9ff; margin-bottom: 4px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .m-label .hot { color: #ff5252; font-weight: bold; }
@@ -1611,6 +1934,22 @@ onBeforeUnmount(() => {
   transform: translateY(4px);
   box-shadow: 0 2px 0 #0277bd;
   background: linear-gradient(180deg, #ffe082, #ffb300);
+}
+/* 收线卷线器：按住时齿轮飞转 */
+.reel-gear { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+.reel-gear.spin { animation: gearSpin .45s linear infinite; }
+@keyframes gearSpin { to { transform: rotate(360deg); } }
+/* 断线预警 */
+.snap-warning {
+  align-self: center; font-size: 15px; font-weight: 900; letter-spacing: 1px;
+  color: #fff; background: rgba(200, 30, 20, .85); padding: 5px 18px; border-radius: 12px;
+  box-shadow: 0 0 18px rgba(255, 60, 40, .8); animation: warnBlink .35s steps(2) infinite;
+}
+@keyframes warnBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) {
+  .fishing-line.hot, .snap-warning, .bite-alert, .berserk-banner, .surge-banner.surge { animation: none !important; }
+  .reel-gear.spin { animation-duration: 1.4s; }
+  .impact .ring, .impact .drop { animation-duration: .35s; }
 }
 
 /* ---------- 地图选择 ---------- */

@@ -1,7 +1,7 @@
 <script setup>
 import GameIcon from './GameIcon.vue'
 import CaptchaImage from './CaptchaImage.vue'
-import { ref } from 'vue'
+import { ref, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { loginApi } from '../api/auth'
 import { setSession } from '../store/session'
@@ -16,6 +16,23 @@ const captchaInput = ref('')
 const captchaRef = ref(null)
 const remember = ref(true)
 const loading = ref(false)
+
+/** 登录成功后的仙门过场 */
+const gateOpening = ref(false)
+const gatePhase = ref(0)
+let gateTimers = []
+
+onBeforeUnmount(() => gateTimers.forEach(clearTimeout))
+
+function openGate(username) {
+  gateOpening.value = true
+  gatePhase.value = 0
+  gateTimers.push(setTimeout(() => { gatePhase.value = 1 }, 420))
+  gateTimers.push(setTimeout(() => { gatePhase.value = 2 }, 980))
+  gateTimers.push(setTimeout(() => {
+    router.push('/home').catch(() => { gateOpening.value = false })
+  }, 1500))
+}
 
 async function onSubmit() {
   if (!username.value.trim()) {
@@ -57,7 +74,7 @@ async function onSubmit() {
       emit('toast', res.message || ('欢迎回到仙钓大陆，' + username.value.trim() + '！'))
     }
     setSession(res.data)
-    setTimeout(() => router.push('/home'), 700)
+    openGate(username.value.trim())
   } catch (e) {
     emit('toast', e.message || '连不上仙门中枢，请确认后端已开启️')
   } finally {
@@ -117,6 +134,33 @@ function forgot() {
 
     <p class="signup">尚无仙缘？<router-link to="/register">叩仙门入道</router-link></p>
   </div>
+
+  <!-- 登录成功后的仙门过场：传送到 body，避免被卡片层叠上下文遮挡 -->
+  <Teleport to="body">
+    <Transition name="gate">
+      <div v-if="gateOpening" class="gate-overlay" :class="`gate-phase-${gatePhase}`" role="status" aria-live="polite">
+        <div class="gate-sky"></div>
+        <div class="gate-doors">
+          <div class="gate-door gate-door-left"></div>
+          <div class="gate-door gate-door-right"></div>
+        </div>
+        <div class="gate-array">
+          <div class="gate-array-ring"></div>
+          <div class="gate-array-ring gate-array-ring-inner"></div>
+          <div class="gate-array-core">仙</div>
+        </div>
+        <div class="gate-copy">
+          <div class="gate-title">
+            {{ gatePhase === 0 ? '凝神聚气' : gatePhase === 1 ? '仙门已开' : '踏入仙钓大陆' }}
+          </div>
+          <div class="gate-sub">
+            {{ gatePhase === 0 ? '正在叩击仙门…' : gatePhase === 1 ? '灵光引路，请输入' : '灵湖已在眼前，道友请' }}
+          </div>
+          <div class="gate-progress"><i></i></div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -270,8 +314,151 @@ h1 {
 }
 .signup a:hover { text-decoration: underline; }
 
+/* ============ 登录成功后的仙门过场 ============ */
+.gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(120, 96, 200, .35), transparent 55%),
+    linear-gradient(180deg, #050818 0%, #0a1028 60%, #101c38 100%);
+  color: #f6e2a8;
+  font-family: "PingFang SC", "Microsoft YaHei", serif;
+}
+.gate-enter-active { transition: opacity .35s ease; }
+.gate-leave-active { transition: opacity .5s ease; }
+.gate-enter-from, .gate-leave-to { opacity: 0; }
+
+/* 门后的灵光：阶段 1 起逐渐变亮 */
+.gate-sky {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 244, 205, .95), rgba(212, 175, 55, .35) 28%, transparent 62%);
+  opacity: 0;
+  transform: scale(.6);
+  transition: opacity .9s ease, transform 1.2s ease;
+  pointer-events: none;
+}
+.gate-phase-1 .gate-sky { opacity: .45; transform: scale(.9); }
+.gate-phase-2 .gate-sky { opacity: 1; transform: scale(1.25); }
+
+/* 两扇仙门：初始闭合，阶段 1 向两侧滑开 */
+.gate-doors { position: absolute; inset: 0; pointer-events: none; }
+.gate-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background:
+    repeating-linear-gradient(90deg, rgba(212, 175, 55, .07) 0 2px, transparent 2px 26px),
+    linear-gradient(180deg, #0c1128, #131a36 60%, #0a0e22);
+  border: 1px solid rgba(212, 175, 55, .35);
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, .75);
+  transition: transform .9s cubic-bezier(.65, .05, .36, 1);
+}
+.gate-door-left { left: 0; border-right: none; }
+.gate-door-right { right: 0; border-left: none; }
+.gate-phase-1 .gate-door-left { transform: translateX(-96%); }
+.gate-phase-1 .gate-door-right { transform: translateX(96%); }
+.gate-phase-2 .gate-door-left { transform: translateX(-102%); }
+.gate-phase-2 .gate-door-right { transform: translateX(102%); }
+
+/* 旋转法阵 */
+.gate-array {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  z-index: 2;
+  transition: opacity .5s ease, transform .7s ease;
+}
+.gate-phase-2 .gate-array { opacity: 0; transform: scale(1.6); }
+.gate-array-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 55, .55);
+  border-top-color: #f6dfa0;
+  border-right-color: transparent;
+  box-shadow: 0 0 30px rgba(212, 175, 55, .3), inset 0 0 24px rgba(212, 175, 55, .12);
+  animation: gate-spin 1.6s linear infinite;
+}
+.gate-array-ring-inner {
+  inset: 16px;
+  border-width: 2px;
+  border-top-color: transparent;
+  border-bottom-color: #fff0c0;
+  animation-duration: 2.4s;
+  animation-direction: reverse;
+}
+.gate-array-core {
+  position: absolute;
+  inset: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 28px;
+  font-weight: 700;
+  color: #2a1e08;
+  background: radial-gradient(circle, #fff3cf, #d4af37 70%);
+  box-shadow: 0 0 30px 8px rgba(255, 238, 180, .55);
+  animation: gate-core 1s ease-in-out infinite alternate;
+}
+
+/* 文案与进度 */
+.gate-copy {
+  position: relative;
+  z-index: 3;
+  margin-top: 34px;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .8), 0 0 20px rgba(212, 175, 55, .4);
+}
+.gate-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 8px;
+}
+.gate-sub {
+  margin-top: 10px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: rgba(224, 230, 255, .85);
+}
+.gate-progress {
+  width: min(260px, 66vw);
+  height: 3px;
+  margin: 22px auto 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .14);
+}
+.gate-progress i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #d4af37, #fff3cf);
+  box-shadow: 0 0 12px rgba(255, 238, 180, .8);
+  animation: gate-fill 1.5s ease-out forwards;
+}
+
+@keyframes gate-spin { to { transform: rotate(360deg); } }
+@keyframes gate-core { from { transform: scale(.9); opacity: .85; } to { transform: scale(1.08); opacity: 1; } }
+@keyframes gate-fill { from { width: 0; } to { width: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-array-ring, .gate-array-core, .gate-progress i { animation: none; }
+  .gate-progress i { width: 100%; }
+  .gate-door { transition-duration: .01s; }
+}
+
 @media (max-width: 420px) {
   .card { padding: 30px 24px 26px; }
   h1 { font-size: 23px; }
+  .gate-title { font-size: 21px; letter-spacing: 5px; }
 }
 </style>
