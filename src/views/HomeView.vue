@@ -730,11 +730,12 @@ function loop(ts) {
   const power = enc ? enc.rodPower : 1
 
   const sb = skillBonus.value
-  const reelSpeed = 13 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
-  const tensionRise = 9 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
-  const tensionDrop = 42
-  const dragSpeed = 18        // 鱼每秒能抢走的进度
-  const hardPullTension = 26  // 鱼猛拽时还硬拉的张力惩罚
+  // 设计目标：单键（按住/松手收线）就能上鱼；鱼冲时进度倒退、张力飙升，松手泄力；方向键只是可选加速
+  const reelSpeed = 30 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
+  const tensionRise = 3.5 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
+  const tensionDrop = 38
+  const dragSpeed = 15        // 鱼冲时抢线猛（进度倒退），喘息时抢得少
+  const hardPullTension = 4   // 鱼猛拽时的张力惩罚（温和，一直按住也能上鱼）
 
   // ---- 鱼的拉拽节奏：平时一顿一顿，周期性猛冲（有明确方向） ----
   pullAcc += dt
@@ -755,8 +756,8 @@ function loop(ts) {
     pullTarget = berserk.value ? 0.92 : 0.68 + Math.random() * 0.2
     const amp = berserk.value ? 14 + Math.random() * 8 : 9 + Math.random() * 6
     kick(amp, berserk.value ? [70, 30, 110] : 40, pullDir.value)
-    // 冲刺瞬时冲击张力：方向按对时能靠对抗抵消，按错就必须松手
-    tension.value += (berserk.value ? 12 : 7) * (0.7 + Math.random() * 0.6)
+    // 冲刺瞬时冲击张力：较温和，靠松手泄力即可化解
+    tension.value += (berserk.value ? 8 : 4) * (0.7 + Math.random() * 0.6)
     splashAt(fishSvg.value.x, fishSvg.value.y, berserk.value ? 1.25 : 0.9)
     beep(90, 0.12, 'triangle', 0.03)
   }
@@ -766,31 +767,26 @@ function loop(ts) {
   }
   fishPull.value += (pullTarget - fishPull.value) * Math.min(1, dt * 7)
 
-  // ---- 收线 = 玩家收线 − 鱼抢线；对抗方向正确才高效且安全 ----
-  // 鱼往右冲(1) → 玩家往左拉(-1) 才是正确对抗；同向硬拉会飙升张力
+  // ---- 单键收线就能玩：按住=收线，松手=泄力 ----
+  // 鱼冲时鱼把线抢回去（进度倒退），张力飙升；玩家松手即可泄力。方向键只是可选加速。
   const align = playerDir.value === 0 ? 0 : (playerDir.value === -pullDir.value ? 1 : -1)
   counterState.value = !holding.value || playerDir.value === 0 ? 'idle' : (align === 1 ? 'good' : 'bad')
 
   if (holding.value) {
-    const reelEff = align === 1 ? 1.4 : (align === -1 ? 0.45 : 0.85)
-    const dragEff = align === 1 ? 0.35 : 1
-    // 鱼抢线力度大时，就算按住收线进度也会倒退 —— 这就是拉锯
-    progress.value += reelSpeed * dt * reelEff - fishPull.value * dragSpeed * dt * dragEff
-    let tRise = tensionRise + fishPull.value * hardPullTension
-    if (align === 1) {
-      // 对抗正确 = 巧劲卸力：张力不升反降，这是玩家做对操作的正反馈
-      tension.value -= (10 + fishPull.value * 6) * dt
-    } else if (align === -1) {
-      // 逆着鱼的冲劲硬拉：张力飙升，逼玩家松手或换向
-      tension.value += tRise * 1.9 * dt
-    } else {
-      // 没对抗：张力持续累积
-      tension.value += tRise * dt
-    }
+    // 鱼冲得越猛，收线越费劲、鱼抢走的越多（进度会倒退）；鱼喘息时收线飞快
+    const reelEff = 1 - fishPull.value * 0.9
+    const dirBonus = align === 1 ? 1.3 : (align === -1 ? 0.9 : 1) // 方向按对加速 30%，按错略慢，不按不受罚
+    progress.value += reelSpeed * dt * reelEff * dirBonus - fishPull.value * dragSpeed * dt
+    // 张力：鱼冲时累积（这时该松手），鱼喘息时自动回落 —— 保证一直按住也有恢复窗口，能上鱼
+    // fishPull 0.7 时涨 ≈4.5+3.5=8/s；0.2 时净降 ≈-(6-4.5-1)= -2.5/s
+    const tRise = tensionRise + fishPull.value * hardPullTension
+    const relief = Math.max(0, 0.5 - fishPull.value) * 20 // 鱼越疲惫，泄力越多
+    tension.value += (tRise - relief) * dt
+    if (align === 1) tension.value -= 6 * dt // 可选：方向按对额外泄力
   } else {
+    // 松手泄力（这是化解鱼冲的正确操作），但鱼会把线拖回一点
     tension.value -= tensionDrop * dt
-    // 松手泄力，但鱼会把线拖回去
-    progress.value -= fishPull.value * dragSpeed * dt * 0.8
+    progress.value -= fishPull.value * dragSpeed * dt * 0.5
   }
 
   if (berserk.value) {
@@ -1309,15 +1305,15 @@ onBeforeUnmount(() => {
         <div class="surge-banner" :class="{ surge: fishSurge, good: counterState === 'good', bad: counterState === 'bad' }">
           <template v-if="fishSurge">
             <span class="surge-arrow">{{ pullDir === 1 ? '→' : '←' }}</span>
-            <span class="surge-text">鱼往{{ pullDir === 1 ? '右' : '左' }}猛冲！按 {{ pullDir === 1 ? 'A / ←' : 'D / →' }} 反向拉</span>
+            <span class="surge-text">鱼在猛冲！<b>松手泄力</b> · 或按 {{ pullDir === 1 ? 'A/←' : 'D/→' }} 抢线加速</span>
           </template>
           <template v-else>
-            <span class="surge-text calm">鱼在喘息 · 趁现在收线</span>
+            <span class="surge-text calm">鱼在喘息 · 按住收线</span>
           </template>
           <span v-if="counterState === 'good'" class="counter-tag good">对抗中 ✓</span>
           <span v-else-if="counterState === 'bad'" class="counter-tag bad">方向反了 ✗</span>
         </div>
-        <div class="snap-warning" v-if="tension > 78">⚠ 鱼线将断 · 松手泄力！</div>
+        <div class="snap-warning" v-if="tension > 85">⚠ 鱼线将断 · 松手泄力！</div>
         <div class="meters">
           <div class="meter">
             <div class="m-label"><span>鱼线张力</span><span :class="{ hot: tension > 78 }">{{ Math.round(tension) }}%</span></div>
@@ -1359,7 +1355,7 @@ onBeforeUnmount(() => {
             <circle cx="12" cy="12" r="2.6" fill="currentColor" />
             <path d="M12 1v4M12 19v4M1 12h4M19 12h4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M19.8 4.2L17 7M7 17l-2.8 2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          {{ holding ? '收线中…松手可泄力' : '按住收线 + A/D 对抗' }}
+          {{ holding ? '收线中…鱼冲时松手泄力' : '按住收线 · A/D 可加速' }}
         </button>
       </div>
 
