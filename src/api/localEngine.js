@@ -458,7 +458,7 @@ const RARE_CHEERS = [
 
 function cast(username, baitId, mapId, blessing, bondFxRaw) {
   const u = userByName(username)
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   ensureStarterRod(u.id)
 
   let profile = buildProfile(u)
@@ -668,12 +668,12 @@ function signStateOf(u, signed, reward, message) {
 }
 function signInInfo(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   return signStateOf(u, false, 0, '')
 }
 function signIn(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const today = todayStr()
   if (u.lastSignDate === today) {
     return ok(signStateOf(u, false, 0, '今日已签到，明日再来领奖吧～').data)
@@ -756,7 +756,7 @@ function skillCatalog() {
 /** 修炼功法：消耗金币解锁被动加成，与后端 cultivate 同构 */
 function cultivate(username, skillId) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const def = SKILL_MAP_LOCAL.get(String(skillId || ''))
   if (!def) return err('功法不存在，无此传承')
   const skills = skillsOf(u)
@@ -772,7 +772,7 @@ function cultivate(username, skillId) {
 function settle({ username, encounterId, landed, breakType }) {
   if (!username || !encounterId) return err('结算参数不完整')
   const u = userByName(username)
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const pe = pending.get(encounterId)
   if (!pe || pe.username !== username) return err('这次咬钩已经跑掉了')
   if (pe.settled) return err('这条鱼已经结算过了')
@@ -902,7 +902,7 @@ function buy(username, itemId, quantity) {
   let qty = Number(quantity)
   if (!qty || qty < 1) qty = 1
   const u = userByName(username)
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const item = ITEM_MAP.get(Number(itemId))
   if (!item) return err('商店里没有这件商品')
   const cost = item.price * qty
@@ -932,7 +932,7 @@ function buy(username, itemId, quantity) {
 
 function equip(username, userItemId) {
   const u = userByName(username)
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const db = readDb()
   const target = db.userItems.find((ui) => ui.id === Number(userItemId))
   if (!target || target.userId !== u.id) return err('背包里没有这件道具')
@@ -959,7 +959,7 @@ function register({ username, email, password }) {
   if (!name || !password) return err('注册信息填写不完整哦')
   const db = readDb()
   if (db.users.some((u) => u.username === name)) return err('此道号已被先人占用，另择一名号吧')
-  if (email && email.trim() && db.users.some((u) => u.email === mail)) return err('该仙讯邮箱已注册过，直接回山门登录吧️')
+  if (email && email.trim() && db.users.some((u) => u.email === mail)) return err('该仙讯邮箱已注册过，直接回山门登录吧')
 
   const id = db.nextUserId++
   // 新玩家初始金币：后台可配置；旧「初始金石」配置一并折算进来，默认 50
@@ -1464,7 +1464,7 @@ function assocOnCatch(u, fishName, weight) {
     const me = c.entries.find((e) => e.isPlayer && e.name === u.username)
     if (me) {
       me.total = round1((me.total || 0) + weight)
-      msgs.push(`️ 比赛中！你已累计 ${fmtW(me.total)} 斤`)
+      msgs.push(` 比赛中！你已累计 ${fmtW(me.total)} 斤`)
     }
   }
 
@@ -1487,7 +1487,7 @@ function fmtW(n) {
 /** 协会主页数据 */
 function assocInfo(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const db = readDb()
   const now = Date.now()
   const a = ensureAssoc(db)
@@ -1574,7 +1574,7 @@ function assocInfo(username) {
 /** 领取协会任务奖励 */
 function assocTaskClaim(username, taskId) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const db = readDb()
   const a = ensureAssoc(db)
   const t = a.tasks.find((x) => x.id === Number(taskId))
@@ -1595,7 +1595,7 @@ function assocTaskClaim(username, taskId) {
 /** 报名钓鱼比赛：匹配中加入本场；比赛进行中登记下一场；空闲则开启一场新匹配 */
 function assocCompStart(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const db = readDb()
   const now = Date.now()
   const a = ensureAssoc(db)
@@ -1613,7 +1613,7 @@ function assocCompStart(username) {
     persist()
     return ok(
       { phase: 'MATCHING', matchEndsAt: c.matchEndsAt, signupCount: c.signups.length, duration: COMP_MATCH_DURATION },
-      `️ 报名成功！匹配中…已有 ${c.signups.length} 名真人在线报名，1 分钟后开赛（不足 100 人由人机补齐）`
+      ` 报名成功！匹配中…已有 ${c.signups.length} 名真人在线报名，1 分钟后开赛（不足 100 人由人机补齐）`
     )
   }
   if (c && c.phase === 'RUNNING') {
@@ -1629,14 +1629,14 @@ function assocCompStart(username) {
   persist()
   return ok(
     { phase: 'MATCHING', matchEndsAt: a.competition.matchEndsAt, signupCount: signups, duration: COMP_MATCH_DURATION },
-    `️ 报名成功！1 分钟匹配中，已有 ${signups} 名真人在线报名；不足 100 人由人机补齐`
+    ` 报名成功！1 分钟匹配中，已有 ${signups} 名真人在线报名；不足 100 人由人机补齐`
   )
 }
 
 /** 查询比赛实时战况（推进状态：匹配到期自动开赛、比赛到期自动结算） */
 function assocCompState(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return err('仙门名录上没有此人️')
+  if (!u) return err('仙门名录上没有此人')
   const db = readDb()
   const now = Date.now()
   const a = ensureAssoc(db)
@@ -1650,8 +1650,8 @@ function assocCompState(username) {
 // ============================================================
 const AI_DIALOGS = [
   { id: 1, scene: '你好', reply: '嗨～我是仙钓大陆的小仙童！有什么想知道的尽管问，钓巨物的秘诀我最懂啦' },
-  { id: 2, scene: '怎么玩', reply: '先抛竿 → 浮漂点头出现「咬钩了！」时 2.2 秒内提竿 → 按住屏幕收线、松手泄力，让张力停在绿色安全区，收满 100% 就上岸啦' },
-  { id: 3, scene: '断线', reply: '张力冲到 100% 鱼线就断啦。松手泄力比一直按住更稳，暴走阶段（进度 78%）尤其要小心，鱼竿可能会被拽断' },
+  { id: 2, scene: '怎么玩', reply: '先抛竿 → 浮漂点头出现「咬钩了！」时 2.2 秒内提竿 → 按住空格收线、松开泄力，让张力停在绿色安全区，收满 100% 就上岸啦' },
+  { id: 3, scene: '断线', reply: '张力冲到 100% 鱼线就断啦。松开空格泄力比一直按住更稳，暴走阶段（进度 78%）尤其要小心，鱼竿可能会被拽断' },
   { id: 4, scene: '根骨', reply: '根骨越高，收线越稳、能抗衡的灵鱼越重。用金币淬炼，每次 +5；金币还能买装备、突破钓道境界' },
   { id: 5, scene: '金币', reply: '金币是仙钓大陆唯一的货币：钓稀有鱼和巨物给得最多，买装备、淬炼根骨、突破境界全靠它' },
   { id: 6, scene: '巨物', reply: '想钓十万斤、百万斤的山海巨兽，需要「螺纹钢航母阻拦索」（十万斤内不挣断）+「深渊海神竿」，两件同时装备取最大承重' },
@@ -1669,7 +1669,7 @@ function aiChat(message) {
   const hit = AI_DIALOGS.find((d) => msg.includes(d.scene))
   if (hit) return { reply: hit.reply, scene: hit.scene }
   const tips = [
-    '唔…这个我还在学。不过我知道：张力别拉满，暴走要松手！',
+    '唔…这个我还在学。不过我知道：张力别拉满，暴走要松开空格！',
     '试试问我「怎么玩」「根骨」「金币」「巨物」「存档」这些关键词吧～',
     '老钓仙说：钓大鱼最重要的是耐心…还有别忘了买鱼饵'
   ]
@@ -1710,7 +1710,7 @@ export function localCall(method, url, body) {
       return identityGate(b.username)
     case '/api/game/me': {
       const u = userByName(params.username)
-      if (!u) return err('仙门名录上没有此人️')
+      if (!u) return err('仙门名录上没有此人')
       ensureStarterRod(u.id)
       return ok(buildProfile(u))
     }
@@ -1724,7 +1724,7 @@ export function localCall(method, url, body) {
       return ok(MAPS)
     case '/api/game/set-map': {
       const u = userByName(b.username)
-      if (!u) return err('仙门名录上没有此人️')
+      if (!u) return err('仙门名录上没有此人')
       if (!MAP_MAP.get(String(b.mapId))) return err('未知地图：' + b.mapId)
       u.currentMap = String(b.mapId)
       persist()
@@ -1791,7 +1791,7 @@ export function localCall(method, url, body) {
 /** 列出当前玩家拥有的鱼饵（仅返回库存 > 0 的），供「切换鱼饵」功能使用 */
 export function listBaits(username) {
   const u = userByName(String(username || '').trim())
-  if (!u) return { code: 400, message: '仙门名录上没有此人️', data: [] }
+  if (!u) return { code: 400, message: '仙门名录上没有此人', data: [] }
   const db = readDb()
   const owned = db.userItems.filter((ui) => ui.userId === u.id)
   const rows = []

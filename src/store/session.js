@@ -6,16 +6,33 @@ const KEY = 'bikini_session'
 
 export function getSession() {
   try {
-    return JSON.parse(localStorage.getItem(KEY))
+    const saved = localStorage.getItem(KEY) || sessionStorage.getItem(KEY)
+    return saved ? JSON.parse(saved) : null
   } catch {
     return null
   }
 }
 
-export function setSession(user) {
-  localStorage.setItem(KEY, JSON.stringify(user))
+/** @param remember 是否长期记住登录；false 时仅在当前标签页会话内保留 */
+export function setSession(user, remember = true) {
+  try {
+    if (remember) {
+      localStorage.setItem(KEY, JSON.stringify(user))
+      sessionStorage.removeItem(KEY)
+    } else {
+      sessionStorage.setItem(KEY, JSON.stringify(user))
+      localStorage.removeItem(KEY)
+    }
+  } catch {
+    /* 隐私模式 / 存储配额满时忽略，会话仅保留在内存中 */
+  }
 }
 
 export function clearSession() {
-  localStorage.removeItem(KEY)
+  try {
+    localStorage.removeItem(KEY)
+    sessionStorage.removeItem(KEY)
+  } catch {
+    /* ignore */
+  }
 }

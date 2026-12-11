@@ -4,7 +4,7 @@ import CaptchaImage from './CaptchaImage.vue'
 import { ref, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { loginApi } from '../api/auth'
-import { setSession } from '../store/session'
+import { setSession, clearSession } from '../store/session'
 import { checkLoginGate } from '../api/identityApi.js'
 
 const emit = defineEmits(['toast'])
@@ -24,13 +24,14 @@ let gateTimers = []
 
 onBeforeUnmount(() => gateTimers.forEach(clearTimeout))
 
-function openGate(username) {
+/** 未实名用户登录后直接送到认证页，其余情况进入主页 */
+function openGate(username, needRealname = false) {
   gateOpening.value = true
   gatePhase.value = 0
   gateTimers.push(setTimeout(() => { gatePhase.value = 1 }, 420))
   gateTimers.push(setTimeout(() => { gatePhase.value = 2 }, 980))
   gateTimers.push(setTimeout(() => {
-    router.push('/home').catch(() => { gateOpening.value = false })
+    router.push(needRealname ? '/identity' : '/home').catch(() => { gateOpening.value = false })
   }, 1500))
 }
 
@@ -40,7 +41,7 @@ async function onSubmit() {
     return
   }
   if (!password.value.trim()) {
-    emit('toast', '护道法印不可为空，仙尊会失望的️')
+    emit('toast', '护道法印不可为空，仙尊会失望的')
     return
   }
   if (!captchaInput.value.trim()) {
@@ -60,23 +61,29 @@ async function onSubmit() {
       emit('toast', res.message || '登录失败')
       return
     }
-    // 防沉迷门禁：未实名提示引导，未成年严格限制
+    // 先写入新会话，再校验门禁——否则 verifyToken 会依赖较旧的 session 误判
+    setSession(res.data, remember.value)
+    // 防沉迷门禁：未实名只引导认证、不拦截；未成年宵禁/时长用尽才真正拒绝
     const gate = await checkLoginGate()
-    if (gate.code === 403 || (gate.data && gate.data.allowed === false)) {
+    const gateCode = gate && gate.data && gate.data.code
+    const needRealname = gateCode === 'NEED_REALNAME'
+    const blocked = (gate && (gate.code === 403 || (gate.data && gate.data.allowed === false))) && !needRealname
+    if (blocked) {
+      clearSession()
       emit('toast', gate.message || '当前时段不可登录')
       return
     }
     captchaInput.value = ''
-    if (gate.data && gate.data.realname && !gate.data.realname.verified) {
-      // 未实名：允许体验，但提示尽快认证
+    if (needRealname) {
+      emit('toast', '请先完成实名认证，已为你打开认证页')
+    } else if (gate.data && gate.data.realname && !gate.data.realname.verified) {
       emit('toast', (res.message || '欢迎回来') + ' · 请前往实名认证完善仙籍')
     } else {
       emit('toast', res.message || ('欢迎回到仙钓大陆，' + username.value.trim() + '！'))
     }
-    setSession(res.data)
-    openGate(username.value.trim())
+    openGate(username.value.trim(), needRealname)
   } catch (e) {
-    emit('toast', e.message || '连不上仙门中枢，请确认后端已开启️')
+    emit('toast', e.message || '连不上仙门中枢，请确认后端已开启')
   } finally {
     loading.value = false
   }
@@ -169,18 +176,17 @@ function forgot() {
   z-index: 5;
   width: 400px;
   max-width: 92vw;
-  background: linear-gradient(165deg, rgba(30, 26, 60, .52), rgba(14, 12, 34, .64));
-  border: 1px solid rgba(212, 175, 55, .5);
+  background: linear-gradient(165deg, rgba(24, 28, 36, .78), rgba(12, 16, 24, .86));
+  border: 1px solid rgba(206, 190, 150, .32);
   border-radius: 22px;
   padding: 40px 38px 34px;
   box-shadow:
-    0 30px 80px rgba(0, 0, 0, .5),
-    inset 0 0 0 1px rgba(255, 240, 190, .12),
-    inset 0 1px 0 rgba(255, 255, 255, .08),
-    0 0 40px rgba(120, 90, 200, .22);
+    0 30px 80px rgba(0, 0, 0, .55),
+    inset 0 0 0 1px rgba(255, 248, 225, .08),
+    inset 0 1px 0 rgba(255, 255, 255, .06);
   text-align: center;
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.05);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
 }
 
 /* 顶部/底部鎏金装饰线 */
@@ -220,19 +226,19 @@ h1 {
 .field input {
   width: 100%;
   padding: 14px 14px 14px 46px;
-  border: 1px solid rgba(212, 175, 55, .32);
+  border: 1px solid rgba(206, 190, 150, .28);
   border-radius: 12px;
   font-size: 15px;
   outline: none;
-  background: rgba(8, 8, 24, .55);
-  color: #f3ecff;
+  background: rgba(8, 10, 16, .62);
+  color: #f0ece2;
   transition: border-color .25s, box-shadow .25s, background .25s;
 }
-.field input::placeholder { color: rgba(200, 195, 230, .45); }
+.field input::placeholder { color: rgba(210, 205, 195, .45); }
 .field input:focus {
-  border-color: rgba(212, 175, 55, .85);
-  background: rgba(12, 10, 32, .8);
-  box-shadow: 0 0 0 3px rgba(212, 175, 55, .15), 0 0 18px rgba(212, 175, 55, .12);
+  border-color: rgba(226, 205, 150, .7);
+  background: rgba(10, 13, 20, .85);
+  box-shadow: 0 0 0 3px rgba(212, 190, 130, .12);
 }
 .field .icon {
   position: absolute;
@@ -280,25 +286,25 @@ h1 {
 .btn {
   width: 100%;
   padding: 14px;
-  border: 1px solid rgba(255, 236, 170, .6);
+  border: 1px solid rgba(226, 205, 150, .5);
   border-radius: 12px;
   font-size: 17px;
   font-weight: bold;
   letter-spacing: 8px;
   color: #2a1e08;
   cursor: pointer;
-  background: linear-gradient(180deg, #f6dfa0, #d4af37 60%, #b8912a);
-  box-shadow: 0 6px 20px rgba(212, 175, 55, .28), inset 0 1px 0 rgba(255, 255, 255, .5);
+  background: linear-gradient(180deg, #dfc98f, #b89a52 60%, #8f7538);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
   transition: transform .12s, box-shadow .12s, filter .12s;
 }
 .btn:hover {
   transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow: 0 10px 26px rgba(212, 175, 55, .4), inset 0 1px 0 rgba(255, 255, 255, .5);
+  filter: brightness(1.05);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .35);
 }
 .btn:active {
   transform: translateY(1px);
-  box-shadow: 0 3px 12px rgba(212, 175, 55, .3);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .3);
 }
 .btn:disabled { opacity: .65; cursor: wait; }
 

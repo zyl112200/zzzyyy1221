@@ -47,7 +47,7 @@ async function onSubmit() {
       emit('toast', res.message || '入道失败')
     }
   } catch (e) {
-    emit('toast', e.message || '连不上仙门中枢，请确认后端已开启️')
+    emit('toast', e.message || '连不上仙门中枢，请确认后端已开启')
   } finally {
     loading.value = false
   }

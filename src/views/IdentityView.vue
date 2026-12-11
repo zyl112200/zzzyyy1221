@@ -17,6 +17,7 @@ import {
 import {
   loadRealname, saveRealname, loadPlayState
 } from '../api/identityApi.js'
+import { getSession } from '../store/session'
 
 const emit = defineEmits(['toast'])
 
@@ -42,7 +43,7 @@ onMounted(async () => {
   } catch { /* 读取失败不影响展示 */ }
   // 顶栏金币/力量/修为：进场加载全局账户状态，避免显示 0
   try {
-    const s = JSON.parse(localStorage.getItem('bikini_session') || 'null')
+    const s = getSession()
     if (s && s.username) {
       const me = await meApi(s.username)
       if (me && me.code === 200 && me.data) {

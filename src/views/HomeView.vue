@@ -210,6 +210,10 @@ async function loadBaits() {
 const tension = ref(0)
 const progress = ref(0)
 const holding = ref(false)
+// 收线支持两种输入：按住空格键 / 按住收线按钮（兼容触屏）。任一按住即收线，全部松开才泄力。
+let holdByKey = false
+let holdByPointer = false
+function syncHold() { holding.value = holdByKey || holdByPointer }
 const berserk = ref(false)
 const flash = ref(false)
 const burst = ref(null)
@@ -228,7 +232,7 @@ let lastTs = 0
 let waitTimer = null
 let biteTimer = null
 let pullAcc = 0
-let pullInterval = 1.6
+let pullInterval = 4.5   // 鱼发起冲刺的间隔（秒），调大 = 拉扯更少、节奏更从容
 let berserkRolled = false
 
 // ---------------- 物理震动（屏幕抖动 + 手机振动） ----------------
@@ -242,7 +246,7 @@ let shakeDirX = 1       // 鱼当前冲刺方向（单位向量）
 let shakeDirY = 0
 let shakeSeed = 0
 let berserkFlipAcc = 0  // 暴走换向计时
-let berserkFlipGap = 0.2
+let berserkFlipGap = 0.9 // 暴走时狂震/换向间隔，调大避免频繁抖动
 
 const pageStyle = computed(() => {
   const active = Math.abs(shakeX.value) + Math.abs(shakeY.value) + Math.abs(shakeRot.value)
@@ -690,7 +694,9 @@ function startFight() {
   progress.value = 0
   berserk.value = false
   berserkRolled = false
-  holding.value = false
+  holdByKey = false
+  holdByPointer = false
+  syncHold()
   // 拉锯对抗初始化
   fishPull.value = 0.25
   fishSurge.value = false
@@ -700,9 +706,9 @@ function startFight() {
   pullTarget = 0.25
   surgeLeft = 0
   pullAcc = 0
-  pullInterval = 1.5 + Math.random() * 1.1
+  pullInterval = 4.0 + Math.random() * 2.0
   berserkFlipAcc = 0
-  berserkFlipGap = 0.2
+  berserkFlipGap = 0.9
   shakeAmp = 0
   shakeX.value = 0
   shakeY.value = 0
@@ -730,7 +736,7 @@ function loop(ts) {
   const power = enc ? enc.rodPower : 1
 
   const sb = skillBonus.value
-  // 设计目标：单键（按住/松手收线）就能上鱼；鱼冲时进度倒退、张力飙升，松手泄力；方向键只是可选加速
+  // 设计目标：按住空格收线就能上鱼；鱼冲时进度倒退、张力飙升，松开空格泄力；方向键只是可选加速
   const reelSpeed = 30 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
   const tensionRise = 3.5 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
   const tensionDrop = 38
@@ -748,7 +754,7 @@ function loop(ts) {
   }
   if (pullAcc >= pullInterval) {
     pullAcc = 0
-    pullInterval = 1.0 + Math.random() * 1.2
+    pullInterval = 3.5 + Math.random() * 2.0
     // 发起猛冲：先定方向，镜头震动与鱼窜动严格同向，玩家据此判断该往哪拉
     pullDir.value = Math.random() < 0.5 ? -1 : 1
     fishSurge.value = true
@@ -756,7 +762,7 @@ function loop(ts) {
     pullTarget = berserk.value ? 0.92 : 0.68 + Math.random() * 0.2
     const amp = berserk.value ? 14 + Math.random() * 8 : 9 + Math.random() * 6
     kick(amp, berserk.value ? [70, 30, 110] : 40, pullDir.value)
-    // 冲刺瞬时冲击张力：较温和，靠松手泄力即可化解
+    // 冲刺瞬时冲击张力：较温和，靠松开空格泄力即可化解
     tension.value += (berserk.value ? 8 : 4) * (0.7 + Math.random() * 0.6)
     splashAt(fishSvg.value.x, fishSvg.value.y, berserk.value ? 1.25 : 0.9)
     beep(90, 0.12, 'triangle', 0.03)
@@ -767,8 +773,8 @@ function loop(ts) {
   }
   fishPull.value += (pullTarget - fishPull.value) * Math.min(1, dt * 7)
 
-  // ---- 单键收线就能玩：按住=收线，松手=泄力 ----
-  // 鱼冲时鱼把线抢回去（进度倒退），张力飙升；玩家松手即可泄力。方向键只是可选加速。
+  // ---- 空格收线就能玩：按住空格=收线，松开=泄力 ----
+  // 鱼冲时鱼把线抢回去（进度倒退），张力飙升；玩家松开空格即可泄力。方向键只是可选加速。
   const align = playerDir.value === 0 ? 0 : (playerDir.value === -pullDir.value ? 1 : -1)
   counterState.value = !holding.value || playerDir.value === 0 ? 'idle' : (align === 1 ? 'good' : 'bad')
 
@@ -777,14 +783,14 @@ function loop(ts) {
     const reelEff = 1 - fishPull.value * 0.9
     const dirBonus = align === 1 ? 1.3 : (align === -1 ? 0.9 : 1) // 方向按对加速 30%，按错略慢，不按不受罚
     progress.value += reelSpeed * dt * reelEff * dirBonus - fishPull.value * dragSpeed * dt
-    // 张力：鱼冲时累积（这时该松手），鱼喘息时自动回落 —— 保证一直按住也有恢复窗口，能上鱼
+    // 张力：鱼冲时累积（这时该松开空格），鱼喘息时自动回落 —— 保证一直按住也有恢复窗口，能上鱼
     // fishPull 0.7 时涨 ≈4.5+3.5=8/s；0.2 时净降 ≈-(6-4.5-1)= -2.5/s
     const tRise = tensionRise + fishPull.value * hardPullTension
     const relief = Math.max(0, 0.5 - fishPull.value) * 20 // 鱼越疲惫，泄力越多
     tension.value += (tRise - relief) * dt
     if (align === 1) tension.value -= 6 * dt // 可选：方向按对额外泄力
   } else {
-    // 松手泄力（这是化解鱼冲的正确操作），但鱼会把线拖回一点
+    // 松开空格泄力（这是化解鱼冲的正确操作），但鱼会把线拖回一点
     tension.value -= tensionDrop * dt
     progress.value -= fishPull.value * dragSpeed * dt * 0.5
   }
@@ -795,7 +801,7 @@ function loop(ts) {
     berserkFlipAcc += dt
     if (berserkFlipAcc >= berserkFlipGap) {
       berserkFlipAcc = 0
-      berserkFlipGap = 0.14 + Math.random() * 0.2
+      berserkFlipGap = 0.8 + Math.random() * 0.5
       kick(12 + Math.random() * 9, berserkVibe(), pullDir.value)
       beep(60 + Math.random() * 60, 0.08, 'sawtooth', 0.04)
     }
@@ -870,7 +876,9 @@ function loop(ts) {
 
 function onSnap() {
   stopLoop()
-  holding.value = false
+  holdByKey = false
+  holdByPointer = false
+  syncHold()
   flash.value = true
   setTimeout(() => { flash.value = false }, 420)
   sfxSnap()
@@ -882,7 +890,9 @@ function onSnap() {
 
 function onLanded() {
   stopLoop()
-  holding.value = false
+  holdByKey = false
+  holdByPointer = false
+  syncHold()
   swingLand()
   vibrate([60, 50, 60, 50, 180])
   settleOutcome(true, 'NONE')
@@ -900,31 +910,54 @@ function stopLoop() {
 
 function startHold() {
   if (phase.value !== 'fight') return
-  holding.value = true
+  holdByPointer = true
+  syncHold()
 }
 
 function stopHold() {
-  holding.value = false
+  holdByPointer = false
+  syncHold()
 }
 
-// ---- 方向对抗：鱼往右冲就往左拉 ----
-// 键盘 A/← 向左拉，D/→ 向右拉；鼠标按住收线的同时用键盘对抗
+// ---- 收线 + 方向对抗：空格按住收线，A/← 向左拉，D/→ 向右拉 ----
 function setPullDir(dir) {
   if (phase.value !== 'fight') return
   playerDir.value = dir
   if (dir !== 0 && dir === -pullDir.value) vibrate(15)
 }
 function onFightKey(e) {
-  if (phase.value !== 'fight') return
   const k = (e.key || '').toLowerCase()
+  // 空格：咬钩阶段提竿；搏鱼阶段按住收线、松开泄力（阻止页面滚动 / 焦点按钮被误触）
+  if (e.code === 'Space' || k === ' ' || k === 'space') {
+    e.preventDefault()
+    if (e.repeat) return
+    if (phase.value === 'bite') { strike(); return }
+    if (phase.value !== 'fight') return
+    holdByKey = true
+    syncHold()
+    return
+  }
+  if (phase.value !== 'fight') return
   if (k === 'a' || k === 'arrowleft') { e.preventDefault(); playerDir.value = -1 }
   else if (k === 'd' || k === 'arrowright') { e.preventDefault(); playerDir.value = 1 }
 }
 function offFightKey(e) {
   const k = (e.key || '').toLowerCase()
+  if (e.code === 'Space' || k === ' ' || k === 'space') {
+    holdByKey = false
+    syncHold()
+    return
+  }
   const releasedDir = (k === 'a' || k === 'arrowleft') ? -1 : (k === 'd' || k === 'arrowright') ? 1 : 0
   // 只有松开"当前正在拉的方向"才归零，避免换方向时误清
   if (releasedDir !== 0 && releasedDir === playerDir.value) playerDir.value = 0
+}
+/** 窗口失焦时清空按键状态，避免带着"按住"状态回到页面导致卡键 */
+function onWindowBlur() {
+  holdByKey = false
+  holdByPointer = false
+  syncHold()
+  playerDir.value = 0
 }
 
 // ---------------- 结算 ----------------
@@ -1033,6 +1066,7 @@ onMounted(() => {
   window.addEventListener('resize', syncViewport)
   window.addEventListener('keydown', onFightKey)
   window.addEventListener('keyup', offFightKey)
+  window.addEventListener('blur', onWindowBlur)
   loadProfile()
   loadMaps()
   // 洞天状态（本命法宝等级 → 抛竿 blessing）；失败也不影响钓鱼
@@ -1055,6 +1089,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', syncViewport)
   window.removeEventListener('keydown', onFightKey)
   window.removeEventListener('keyup', offFightKey)
+  window.removeEventListener('blur', onWindowBlur)
   cancelAnimationFrame(castRaf)
   cancelAnimationFrame(swingRaf)
   clearTimers()
@@ -1286,7 +1321,7 @@ onBeforeUnmount(() => {
         <button class="cast-btn" @click="cast" :disabled="profile.totalBait <= 0 || !selectedBaitId">
           {{ profile.totalBait > 0 ? '凝神抛竿' : '鱼饵不足，去仙市' }}
         </button>
-        <p class="tip">当前鱼饵：{{ selectedBait ? selectedBait.name : '无' }} · 每次抛竿消耗 1 个 · 按住收线，松开泄力</p>
+        <p class="tip">当前鱼饵：{{ selectedBait ? selectedBait.name : '无' }} · 每次抛竿消耗 1 个 · 按住空格收线，松开泄力</p>
       </template>
 
       <div v-else-if="phase === 'casting'" class="status">抛竿中…</div>
@@ -1305,15 +1340,15 @@ onBeforeUnmount(() => {
         <div class="surge-banner" :class="{ surge: fishSurge, good: counterState === 'good', bad: counterState === 'bad' }">
           <template v-if="fishSurge">
             <span class="surge-arrow">{{ pullDir === 1 ? '→' : '←' }}</span>
-            <span class="surge-text">鱼在猛冲！<b>松手泄力</b> · 或按 {{ pullDir === 1 ? 'A/←' : 'D/→' }} 抢线加速</span>
+            <span class="surge-text">鱼在猛冲！<b>松开空格泄力</b> · 或按 {{ pullDir === 1 ? 'A/←' : 'D/→' }} 抢线加速</span>
           </template>
           <template v-else>
-            <span class="surge-text calm">鱼在喘息 · 按住收线</span>
+            <span class="surge-text calm">鱼在喘息 · 按住空格收线</span>
           </template>
           <span v-if="counterState === 'good'" class="counter-tag good">对抗中 ✓</span>
           <span v-else-if="counterState === 'bad'" class="counter-tag bad">方向反了 ✗</span>
         </div>
-        <div class="snap-warning" v-if="tension > 85">⚠ 鱼线将断 · 松手泄力！</div>
+        <div class="snap-warning" v-if="tension > 85">⚠ 鱼线将断 · 松开空格泄力！</div>
         <div class="meters">
           <div class="meter">
             <div class="m-label"><span>鱼线张力</span><span :class="{ hot: tension > 78 }">{{ Math.round(tension) }}%</span></div>
@@ -1329,7 +1364,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <!-- 左右对抗按钮：鼠标按住收线的同时用键盘 A/D；触屏可双指同时按住 -->
+        <!-- 左右对抗按钮：按住空格收线的同时用 A/D 对抗；触屏可点按钮替代空格 -->
         <div class="dir-controls">
           <button
             class="dir-btn" :class="{ active: playerDir === -1 }"
@@ -1355,7 +1390,7 @@ onBeforeUnmount(() => {
             <circle cx="12" cy="12" r="2.6" fill="currentColor" />
             <path d="M12 1v4M12 19v4M1 12h4M19 12h4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M19.8 4.2L17 7M7 17l-2.8 2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          {{ holding ? '收线中…鱼冲时松手泄力' : '按住收线 · A/D 可加速' }}
+          {{ holding ? '收线中…鱼冲时松开空格泄力' : '按住空格收线 · A/D 可加速' }}
         </button>
       </div>
 

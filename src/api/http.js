@@ -154,7 +154,7 @@ function callServer(method, url, body) {
         if (location.hash !== '#/admin') location.hash = '#/admin'
         throw new Error('管理员登录已过期，请重新登录')
       }
-      if (!res.ok) throw new Error(`后端返回 ${res.status}，请查看后端日志️`)
+      if (!res.ok) throw new Error(`后端返回 ${res.status}，请查看后端日志`)
       return res.json()
     })
     .catch((err) => {

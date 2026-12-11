@@ -6,7 +6,7 @@
  * - 通过 defineExpose 暴露 refresh() 和 currentCode（仅用于本地校验，不上报）
  */
 import { ref, onMounted } from 'vue'
-import { createChallenge, drawSpec, noiseSpec, codeMatches } from '../data/captcha.js'
+import { createChallenge, drawSpec, noiseSpec, codeMatches, isExpired } from '../data/captcha.js'
 
 const props = defineProps({
   width: { type: Number, default: 118 },
@@ -81,7 +81,7 @@ function refresh() {
 
 /** 校验用户输入（一次性：校验后无论成败都刷新） */
 function verify(input) {
-  const ok = codeMatches(input, challenge.value.code)
+  const ok = !isExpired(challenge.value) && codeMatches(input, challenge.value.code)
   refresh()
   return ok
 }

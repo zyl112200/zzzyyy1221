@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 
 const spirits = ref(
-  Array.from({ length: 16 }, () => {
+  Array.from({ length: 10 }, () => {
     const size = 3 + Math.random() * 8
     return {
       width: size + 'px',
@@ -32,8 +32,8 @@ const spirits = ref(
         left: p.left,
         width: p.width,
         height: p.height,
-        background: p.hue + '0.9)',
-        boxShadow: '0 0 8px ' + p.hue + '0.8)',
+        background: p.hue + '0.55)',
+        boxShadow: '0 0 8px ' + p.hue + '0.45)',
         animationDuration: p.animationDuration,
         animationDelay: p.animationDelay
       }"

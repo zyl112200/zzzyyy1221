@@ -40,17 +40,17 @@ defineProps({
   50%      { transform: translateY(-12px); }
 }
 
-/* 人物背后光晕 */
+/* 人物背后的自然柔光：不再是彩色特效光晕，贴近真实摄影的环境光 */
 .aura {
   position: absolute;
   inset: 6% 4% 10%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 42%, rgba(120, 220, 170, .28), rgba(120, 220, 170, 0) 68%);
-  filter: blur(24px);
+  background: radial-gradient(ellipse at 50% 42%, rgba(255, 248, 228, .14), rgba(255, 248, 228, 0) 68%);
+  filter: blur(30px);
   z-index: 0;
 }
 .hero.violet .aura {
-  background: radial-gradient(ellipse at 50% 42%, rgba(180, 130, 255, .3), rgba(180, 130, 255, 0) 68%);
+  background: radial-gradient(ellipse at 50% 42%, rgba(232, 228, 248, .14), rgba(232, 228, 248, 0) 68%);
 }
 
 .hero img {
@@ -61,17 +61,15 @@ defineProps({
   max-width: none;
   object-fit: contain;
   display: block;
-  filter: saturate(1.06) contrast(1.04)
-          drop-shadow(0 18px 30px rgba(0, 0, 0, .55))
-          drop-shadow(0 0 26px rgba(150, 210, 180, .18));
+  filter: saturate(1.02) contrast(1.03)
+          drop-shadow(0 20px 34px rgba(0, 0, 0, .62));
 }
 .hero.violet img {
-  filter: saturate(1.06) contrast(1.04)
-          drop-shadow(0 18px 30px rgba(0, 0, 0, .55))
-          drop-shadow(0 0 26px rgba(160, 120, 230, .22));
+  filter: saturate(1.02) contrast(1.03)
+          drop-shadow(0 20px 34px rgba(0, 0, 0, .62));
 }
 
-/* 脚下地面光晕，增强立绘落地感 */
+/* 脚下自然接地阴影，替换掉原来的彩色发光 */
 .ground-glow {
   position: absolute;
   z-index: 0;
@@ -81,11 +79,11 @@ defineProps({
   width: 58%;
   height: 5%;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(150, 235, 185, .5), rgba(150, 235, 185, 0) 70%);
-  filter: blur(7px);
+  background: radial-gradient(ellipse, rgba(0, 0, 0, .48), rgba(0, 0, 0, 0) 70%);
+  filter: blur(8px);
 }
 .hero.violet .ground-glow {
-  background: radial-gradient(ellipse, rgba(190, 150, 255, .5), rgba(190, 150, 255, 0) 70%);
+  background: radial-gradient(ellipse, rgba(0, 0, 0, .48), rgba(0, 0, 0, 0) 70%);
 }
 
 @media (max-width: 900px) {
