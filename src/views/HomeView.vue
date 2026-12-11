@@ -8,6 +8,7 @@ import { getSession } from '../store/session'
 import { meApi, castApi, settleApi, baitsApi, mapsApi, setMapApi } from '../api/game'
 import { aiCelebrate } from '../store/aiAssistant'
 import { FISH_SPRITES } from '../data/fishSprites'
+import { traitForFish } from '../data/fishTraits'
 import { rodSprite } from '../data/rodSprites'
 import { MAPS, MAP_MAP, DEFAULT_MAP } from '../data/maps'
 import { icon } from '../data/icons'
@@ -72,6 +73,8 @@ let playSeconds = 0
 // phases: idle | casting | waiting | bite | fight | result
 const phase = ref('idle')
 const encounter = ref(null)
+// 当前这尾鱼的性情：抛竿后确定，搏鱼全程按它调节猛冲节奏/张力/暴走倾向
+const fishTrait = ref(null)
 const result = ref(null)
 const recent = ref([])
 const toastVisible = ref(false)
@@ -231,6 +234,11 @@ let rafHandle = null
 let lastTs = 0
 let waitTimer = null
 let biteTimer = null
+// 等待期主动玩法：投窝料（消耗洞天灵气，缩短本竿等待时间，每竿限一次）
+const CHUM_COST = 20
+const chummed = ref(false)
+const chumBusy = ref(false)
+let pendingWaitDelay = 0
 let pullAcc = 0
 let pullInterval = 4.5   // 鱼发起冲刺的间隔（秒），调大 = 拉扯更少、节奏更从容
 let berserkRolled = false
@@ -610,6 +618,8 @@ async function cast() {
   }
   ensureAudio()
   clearTimers()
+  chummed.value = false
+  pendingWaitDelay = 0
   result.value = null
   encounter.value = null
   phase.value = 'casting'
@@ -635,6 +645,8 @@ async function cast() {
       return
     }
     encounter.value = res.data
+    // 锁定这一竿鱼的性情：不同灵鱼搏鱼习性不同（爆发/耐力/滑溜/暴躁/沉稳）
+    fishTrait.value = traitForFish(res.data.fishName, res.data.tier)
     // 锁定这一竿的天时（用引擎返回值重建，跨时辰边界也不会与结算数值错位）
     castSky.value = res.data.skyKey != null
       ? skyFromParts(res.data.skyKey, res.data.shichenIndex)
@@ -658,25 +670,59 @@ async function cast() {
   }
 }
 
+function beginBite() {
+  if (phase.value !== 'waiting') return
+  phase.value = 'bite'
+  sfxBite()
+  swingHook()
+  vibrate(90)
+  kick(12, [90, 40, 130])
+  splashAt(BOB.x, BOB.y, 1.4)
+  // 潮汐真诀可延长提竿命中窗口
+  biteTimer = setTimeout(() => {
+    if (phase.value === 'bite') {
+      settleOutcome(false, 'ESCAPE')
+    }
+  }, 2200 + skillBonus.value.biteAdd)
+}
+
 function scheduleBite() {
   const heavy = encounter.value ? encounter.value.difficulty : 0.2
   const sb = skillBonus.value
   const delay = (1100 + Math.random() * 2200 + heavy * 300) * sb.waitMul * envWaitMul.value
-  waitTimer = setTimeout(() => {
-    if (phase.value !== 'waiting') return
-    phase.value = 'bite'
-    sfxBite()
-    swingHook()
-    vibrate(90)
-    kick(12, [90, 40, 130])
-    splashAt(BOB.x, BOB.y, 1.4)
-    // 潮汐真诀可延长提竿命中窗口
-    biteTimer = setTimeout(() => {
-      if (phase.value === 'bite') {
-        settleOutcome(false, 'ESCAPE')
-      }
-    }, 2200 + sb.biteAdd)
-  }, delay)
+  pendingWaitDelay = delay
+  waitTimer = setTimeout(beginBite, delay)
+}
+
+/** 投窝料：消耗洞天灵气，把本竿剩余等待压缩到约 35%，每竿限一次 */
+async function doChum() {
+  if (phase.value !== 'waiting' || chummed.value || chumBusy.value) return
+  chumBusy.value = true
+  try {
+    const base = await loadFeature(username) || normalizeFeature(null)
+    // 读取期间可能已咬钩，二次校验避免白扣灵气
+    if (phase.value !== 'waiting' || chummed.value) return
+    const poolNow = Math.max(0, Number(base.pool) || 0)
+    if (poolNow < CHUM_COST) {
+      showToast(`灵气不足（需 ${CHUM_COST}，当前 ${poolNow}），去洞天福地聚灵吧`)
+      return
+    }
+    const next = normalizeFeature(base)
+    next.pool = poolNow - CHUM_COST
+    const res = await saveFeature(username, next)
+    featureState.value = normalizeFeature((res && res.state) || next)
+    chummed.value = true
+    clearTimeout(waitTimer)
+    const shorter = Math.max(450, Math.round(pendingWaitDelay * 0.35))
+    pendingWaitDelay = shorter
+    waitTimer = setTimeout(beginBite, shorter)
+    splashAt(BOB.x, BOB.y, 1.0)
+    showToast(`撒下窝料 · 灵气 -${CHUM_COST}，鱼讯提前`)
+  } catch (e) {
+    showToast('打窝失败，请稍后重试')
+  } finally {
+    chumBusy.value = false
+  }
 }
 
 function strike() {
@@ -703,12 +749,14 @@ function startFight() {
   pullDir.value = Math.random() < 0.5 ? -1 : 1
   playerDir.value = 0
   counterState.value = 'idle'
+  // 性情倍率：围绕已调好的低频节拍做温和调节，保持「按住空格能上鱼」
+  const tr = fishTrait.value || traitForFish(encounter.value && encounter.value.fishName, encounter.value && encounter.value.tier)
   pullTarget = 0.25
   surgeLeft = 0
   pullAcc = 0
-  pullInterval = 4.0 + Math.random() * 2.0
+  pullInterval = (4.0 + Math.random() * 2.0) * tr.intervalMul
   berserkFlipAcc = 0
-  berserkFlipGap = 0.9
+  berserkFlipGap = 0.9 * tr.flipMul
   shakeAmp = 0
   shakeX.value = 0
   shakeY.value = 0
@@ -736,9 +784,10 @@ function loop(ts) {
   const power = enc ? enc.rodPower : 1
 
   const sb = skillBonus.value
+  const tr = fishTrait.value || traitForFish(enc && enc.fishName, enc && enc.tier)
   // 设计目标：按住空格收线就能上鱼；鱼冲时进度倒退、张力飙升，松开空格泄力；方向键只是可选加速
   const reelSpeed = 30 / (0.75 + diff * 0.55) * (0.9 + power * 0.03) * sb.reelMul
-  const tensionRise = 3.5 * (0.6 + diff * 0.42) * sb.tensionMul * envTensionMul.value
+  const tensionRise = 3.5 * (0.6 + diff * 0.42) * sb.tensionMul * tr.tensionMul * envTensionMul.value
   const tensionDrop = 38
   const dragSpeed = 15        // 鱼冲时抢线猛（进度倒退），喘息时抢得少
   const hardPullTension = 4   // 鱼猛拽时的张力惩罚（温和，一直按住也能上鱼）
@@ -754,12 +803,12 @@ function loop(ts) {
   }
   if (pullAcc >= pullInterval) {
     pullAcc = 0
-    pullInterval = 3.5 + Math.random() * 2.0
+    pullInterval = (3.5 + Math.random() * 2.0) * tr.intervalMul
     // 发起猛冲：先定方向，镜头震动与鱼窜动严格同向，玩家据此判断该往哪拉
     pullDir.value = Math.random() < 0.5 ? -1 : 1
     fishSurge.value = true
-    surgeLeft = berserk.value ? 0.9 + Math.random() * 0.6 : 0.55 + Math.random() * 0.4
-    pullTarget = berserk.value ? 0.92 : 0.68 + Math.random() * 0.2
+    surgeLeft = (berserk.value ? 0.9 + Math.random() * 0.6 : 0.55 + Math.random() * 0.4) * tr.surgeDurMul
+    pullTarget = Math.min(0.95, (berserk.value ? 0.92 : 0.68 + Math.random() * 0.2) * tr.pullMul)
     const amp = berserk.value ? 14 + Math.random() * 8 : 9 + Math.random() * 6
     kick(amp, berserk.value ? [70, 30, 110] : 40, pullDir.value)
     // 冲刺瞬时冲击张力：较温和，靠松开空格泄力即可化解
@@ -801,7 +850,7 @@ function loop(ts) {
     berserkFlipAcc += dt
     if (berserkFlipAcc >= berserkFlipGap) {
       berserkFlipAcc = 0
-      berserkFlipGap = 0.8 + Math.random() * 0.5
+      berserkFlipGap = (0.8 + Math.random() * 0.5) * tr.flipMul
       kick(12 + Math.random() * 9, berserkVibe(), pullDir.value)
       beep(60 + Math.random() * 60, 0.08, 'sawtooth', 0.04)
     }
@@ -810,7 +859,8 @@ function loop(ts) {
   // 临界暴走：接近水面时触发
   if (!berserkRolled && progress.value >= 78) {
     berserkRolled = true
-    if (Math.random() < (enc ? enc.berserkChance : 0.3)) {
+    const berserkChance = Math.min(0.95, (enc ? enc.berserkChance : 0.3) * tr.berserkMul)
+    if (Math.random() < berserkChance) {
       berserk.value = true
       kick(18, [200, 60, 260])
       beep(70, 0.5, 'sawtooth', 0.08, 40)
@@ -1279,6 +1329,7 @@ onBeforeUnmount(() => {
     <div class="target" v-if="encounter && (phase === 'bite' || phase === 'fight')">
       <span class="tier" :class="tierClass(encounter.tier)">{{ tierLabel(encounter.tier) }}</span>
       <span class="tname"><GameIcon :name="encounter.fishName" :size="17" /> {{ encounter.fishName }}</span>
+      <span class="trait-tag" v-if="fishTrait" :style="{ color: fishTrait.color, borderColor: fishTrait.color }">{{ fishTrait.icon }} {{ fishTrait.name }}</span>
       <span class="tweight">{{ fmtWeight(encounter.weight) }}</span>
       <span class="trisk">断线风险 {{ Math.round(encounter.breakRisk * 100) }}%</span>
       <span class="trealm" v-if="(encounter.realmBonusPct || 0) > 0"><GameIcon name="star" :size="14" /> 境界 +{{ encounter.realmBonusPct }}%</span>
@@ -1326,8 +1377,12 @@ onBeforeUnmount(() => {
 
       <div v-else-if="phase === 'casting'" class="status">抛竿中…</div>
 
-      <div v-else-if="phase === 'waiting'" class="status">
-        静心凝神，等待灵鱼咬钩<span class="dots"><i>.</i><i>.</i><i>.</i></span>
+      <div v-else-if="phase === 'waiting'" class="status waiting-status">
+        <div>静心凝神，等待灵鱼咬钩<span class="dots"><i>.</i><i>.</i><i>.</i></span></div>
+        <button class="chum-btn" :disabled="chummed || chumBusy" @click="doChum">
+          {{ chummed ? '窝料已投入' : '投窝料 · 灵气 -' + CHUM_COST }}
+        </button>
+        <div class="chum-tip">灵池 {{ featureState ? (featureState.pool || 0) : 0 }} 灵气 · 每竿限一次，可提前鱼讯</div>
       </div>
 
       <div v-else-if="phase === 'bite'" class="bite-wrap">
@@ -1347,6 +1402,10 @@ onBeforeUnmount(() => {
           </template>
           <span v-if="counterState === 'good'" class="counter-tag good">对抗中 ✓</span>
           <span v-else-if="counterState === 'bad'" class="counter-tag bad">方向反了 ✗</span>
+        </div>
+        <!-- 鱼性提示：针对本尾鱼的性情给出应对要点 -->
+        <div class="trait-hint" v-if="fishTrait" :style="{ borderLeftColor: fishTrait.color }">
+          <b :style="{ color: fishTrait.color }">{{ fishTrait.icon }} {{ fishTrait.name }}</b> · {{ fishTrait.hint }}
         </div>
         <div class="snap-warning" v-if="tension > 85">⚠ 鱼线将断 · 松开空格泄力！</div>
         <div class="meters">
@@ -1796,6 +1855,7 @@ onBeforeUnmount(() => {
 .target .tname { font-weight: bold; }
 .target .tweight { color: #ffe082; font-weight: bold; }
 .target .trisk { color: #ffab91; font-size: 12px; }
+.target .trait-tag { padding: 2px 9px; border-radius: 9px; border: 1px solid; font-size: 12px; font-weight: bold; background: rgba(0,0,0,.25); white-space: nowrap; }
 .tier-common { background: #546e7a; color: #fff; }
 .tier-rare { background: #5e35b1; color: #fff; }
 .tier-legendary { background: #f9a825; color: #3e2723; }
@@ -1871,6 +1931,16 @@ onBeforeUnmount(() => {
   padding: 12px 26px; border-radius: 16px; font-weight: bold; font-size: 16px;
   border: 1px solid rgba(255,255,255,.18);
 }
+.waiting-status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.chum-btn {
+  border: 1px solid rgba(180, 225, 255, .45); border-radius: 10px;
+  padding: 7px 18px; font-size: 13px; font-weight: bold; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, rgba(52,120,180,.88), rgba(18,68,118,.92));
+  box-shadow: 0 3px 10px rgba(0,0,0,.3);
+}
+.chum-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.chum-btn:disabled { opacity: .55; cursor: not-allowed; }
+.chum-tip { font-size: 11px; font-weight: normal; color: #bcd8f0; }
 .dots i { animation: dot 1.2s infinite; }
 .dots i:nth-child(2) { animation-delay: .2s; }
 .dots i:nth-child(3) { animation-delay: .4s; }
@@ -1970,6 +2040,15 @@ onBeforeUnmount(() => {
 .reel-gear { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
 .reel-gear.spin { animation: gearSpin .45s linear infinite; }
 @keyframes gearSpin { to { transform: rotate(360deg); } }
+/* 鱼性提示 */
+.trait-hint {
+  align-self: center; max-width: 92%; font-size: 12px; line-height: 1.5;
+  color: #dce9f5; background: rgba(2, 32, 58, .55); padding: 5px 12px;
+  border-left: 3px solid #81c784; border-radius: 6px; text-align: center;
+}
+.trait-hint b { font-weight: bold; }
+@media (max-width: 560px) { .target .trait-tag { display: none; } .trait-hint { font-size: 11px; } }
+
 /* 断线预警 */
 .snap-warning {
   align-self: center; font-size: 15px; font-weight: 900; letter-spacing: 1px;

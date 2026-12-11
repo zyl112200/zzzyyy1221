@@ -7,7 +7,8 @@ import { getSession } from '../store/session'
 import { loadFeature, saveFeature } from '../api/featureApi.js'
 import { meApi } from '../api/game.js'
 import {
-  normalizeFeature, blessingOf, forgeBonus, forgeCost, bondUpgradePool
+  normalizeFeature, blessingOf, forgeBonus, forgeCost, bondUpgradePool,
+  dailyGatherQi, claimDailyGather
 } from '../data/feature.js'
 import { poolUpgradeCost, poolQiMul, MAX_POOL_LEVEL } from '../data/bonds.js'
 
@@ -36,6 +37,29 @@ const poolLevel = computed(() => (state.value.spiritBonds && state.value.spiritB
 const poolCost = computed(() => poolUpgradeCost(poolLevel.value))
 const canUpgradePool = computed(() => poolLevel.value < MAX_POOL_LEVEL)
 const stats = computed(() => state.value.stats || {})
+
+// 每日聚灵：按灵池等级与连续天数产出灵气，每天一次，跨天自动重置
+const gather = computed(() => state.value.dailyGather || { claimed: false, streak: 0 })
+const gatherQi = computed(() => dailyGatherQi(poolLevel.value, gather.value.streak))
+const canGather = computed(() => !gather.value.claimed)
+
+async function doGather() {
+  if (!canGather.value || busy.value) return
+  busy.value = 'gather'
+  try {
+    const next = claimDailyGather(state.value)
+    if (!next) throw new Error('今日已聚灵，明日再来')
+    const before = state.value.pool || 0
+    const res = await saveFeature(username, next)
+    state.value = normalizeFeature((res && res.state) || next)
+    const gained = (state.value.pool || 0) - before
+    showToast(`✨ 聚灵成功 · 灵气 +${gained > 0 ? gained : gatherQi.value}（连续 ${gather.value.streak} 日）`)
+  } catch (e) {
+    showToast(e.message || '聚灵失败')
+  } finally {
+    busy.value = ''
+  }
+}
 
 /** 灵池扩建：提升灵气凝聚倍率（导出到灵契阁共用同一状态） */
 async function doUpgradePool() {
@@ -151,6 +175,19 @@ onMounted(load)
           </button>
         </section>
 
+        <!-- 每日聚灵 -->
+        <section class="card gather">
+          <div class="card-head">
+            <span class="ico">✨</span>
+            <div><b>每日聚灵</b><small>每日一次，纳天地灵气汇入聚灵池</small></div>
+          </div>
+          <div class="lv-big">灵气 <b>+{{ gatherQi }}</b></div>
+          <p class="hint">连续聚灵可提升产出（当前 {{ gather.streak || 0 }} 日，最高 +70%）。与钓鱼入护叠加，灵气用于灵契结契与升星。</p>
+          <button class="btn" :disabled="!canGather || busy === 'gather'" @click="doGather">
+            {{ !canGather ? '今日已聚灵' : busy === 'gather' ? '聚灵中…' : `聚灵 · +${gatherQi} 灵气` }}
+          </button>
+        </section>
+
         <!-- 钓获统计 -->
         <section class="card stat">
           <div class="card-head">
@@ -198,4 +235,8 @@ onMounted(load)
 .stat-grid div { background: #f4faf8; border-radius: 10px; padding: 12px; text-align: center; }
 .stat-grid span { display: block; font-size: 11px; color: #7a9a94; }
 .stat-grid b { display: block; font-size: 18px; color: #00695c; margin-top: 4px; }
+.card.gather { border-color: #ffe0a8; background: linear-gradient(165deg, #fffdf8, #fff8ec); }
+.card.gather .ico { background: #fff3e0; }
+.card.gather .btn { background: linear-gradient(145deg, #ffb74d, #f57c00); }
+.card.gather .btn:disabled { background: #cfd8dc; }
 </style>

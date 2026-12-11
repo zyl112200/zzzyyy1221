@@ -51,7 +51,7 @@ function emptyBounty(date) {
 }
 
 /** 规范化洞天状态：所有字段都有安全默认值 */
-export function normalizeFeature(state) {
+export function normalizeFeature(state, now = new Date()) {
   const s = state && typeof state === 'object' ? state : {}
   // earnedTotal 是「洞天内部累计结算净值」：悬赏/更多玩法奖励为正、
   // 淬炼/扩建/灵契消费为负；钓鱼金币不在此列（由 settle 直接发）。
@@ -85,9 +85,92 @@ export function normalizeFeature(state) {
     },
     // 仙钓道途 · 灵契（惰性挂载，沿用洞天 feature 存档）
     spiritBonds: normalizeBonds(s.spiritBonds),
+    // 每日聚灵：按天记录是否已领取，跨天自动重置（惰性挂载、无 DB 迁移）
+    dailyGather: normalizeDailyGather(s.dailyGather, now),
+    // 成就荣誉兑换：记录已领取的里程碑（惰性挂载、无 DB 迁移）
+    honorExchange: normalizeHonorExchange(s.honorExchange),
     // 更多玩法（无尽塔 / 灵脉 / 轮回 / 战令），惰性挂载、无 DB 迁移
-    advance: normalizeAdvance(s.advance)
+    advance: normalizeAdvance(s.advance, now.getTime())
   }
+}
+
+/** 每日聚灵状态规范化：跨天自动重置领取标记，但保留「连续聚灵」天数 */
+function normalizeDailyGather(raw, now = new Date()) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const today = todayKey(now)
+  const sameDay = r.date === today
+  // 跨天时：若上次领取日期正好是昨天，连续天数得以延续；否则中断归零。
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  const continuous = r.lastClaim === todayKey(yesterday) || r.lastClaim === today
+  return {
+    date: today,
+    claimed: sameDay ? !!r.claimed : false,
+    lastClaim: typeof r.lastClaim === 'string' ? r.lastClaim : '',
+    streak: (sameDay || continuous) ? Math.max(0, Number(r.streak) || 0) : 0
+  }
+}
+
+/**
+ * 每日聚灵产出量：随灵池等级与连续天数小幅递增，给每日回访一个稳定小目标。
+ * 只产灵气（pool），不产金币——不进 earnedTotal，避免与钓鱼结算的双重发币冲突。
+ */
+export function dailyGatherQi(poolLevel, streak = 0) {
+  const qiPerLevel = Math.max(0, Number(poolLevel) || 0) * 4 + 20
+  const streakBonus = 1 + Math.min(7, Math.max(0, Number(streak) || 0)) * 0.1
+  return Math.max(1, Math.round(qiPerLevel * streakBonus))
+}
+
+/**
+ * 领取每日聚灵：当日已领返回 null；否则把灵气计入 pool、标记已领并续连续天数。
+ * @returns {object|null} 新的规范化状态
+ */
+export function claimDailyGather(state, now = new Date()) {
+  const st = normalizeFeature(state, now)
+  if (st.dailyGather.claimed) return null
+  const poolLevel = st.spiritBonds.poolLevel
+  st.pool += dailyGatherQi(poolLevel, st.dailyGather.streak)
+  st.dailyGather.claimed = true
+  st.dailyGather.lastClaim = todayKey(now)
+  st.dailyGather.streak = Math.min(7, st.dailyGather.streak + 1)
+  return st
+}
+
+// ============================================================
+//  成就荣誉 · 兑换（荣誉值来自成就页派生，此处只记录已领里程碑）
+// ============================================================
+// 荣誉值本身由成就页从成就完成情况实时派生（不存档），这里只存档
+// 「哪些里程碑已领取」，通过 earnedTotal 差额发金币，与悬赏/战令同构。
+export const HONOR_REWARDS = [
+  { id: 'hr1', name: '初露锋芒', need: 30, coins: 3000, desc: '荣誉值达 30' },
+  { id: 'hr2', name: '小有成道', need: 60, coins: 8000, desc: '荣誉值达 60' },
+  { id: 'hr3', name: '声名鹊起', need: 100, coins: 20000, desc: '荣誉值达 100' },
+  { id: 'hr4', name: '钓道宗师', need: 150, coins: 50000, desc: '荣誉值达 150' },
+  { id: 'hr5', name: '名动仙钓', need: 200, coins: 100000, desc: '荣誉值达 200' }
+]
+
+function normalizeHonorExchange(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  return {
+    claimed: Array.isArray(r.claimed) ? r.claimed.filter((x) => typeof x === 'string') : []
+  }
+}
+
+/**
+ * 领取荣誉里程碑奖励。
+ * @param state 洞天存档
+ * @param honor 当前荣誉值（成就页实时派生）
+ * @param id 里程碑 id
+ * @returns {object|null} 新状态；已领 / 荣誉不足 / 无此奖励返回 null
+ */
+export function claimHonorReward(state, honor, id) {
+  const st = normalizeFeature(state)
+  const reward = HONOR_REWARDS.find((r) => r.id === id)
+  if (!reward || st.honorExchange.claimed.includes(id)) return null
+  if ((Number(honor) || 0) < reward.need) return null
+  st.honorExchange.claimed.push(id)
+  st.earnedTotal += reward.coins
+  return st
 }
 
 /** 本命法宝淬炼等级 */
@@ -308,6 +391,7 @@ export default {
   FORGE_MAX, BOUNTY_TARGETS, normalizeFeature, blessingOf, forgeBonus,
   forgeCost, poolExpandCost, applyCatch, claimBounty, forgeUp,
   bondContract, bondStarUp, bondToggleActive, bondExpandSlots, bondUpgradePool, fishTierOf,
+  dailyGatherQi, claimDailyGather, HONOR_REWARDS, claimHonorReward,
   advAbyssChallenge, advBuyStamina, advCollectVein, advUpgradeVein,
   advReincarnate, advAllocateSeal, advClaimPassDaily, advSettleVein
 }

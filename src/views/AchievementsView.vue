@@ -2,8 +2,11 @@
 import { ref, computed, onMounted } from 'vue'
 import TopBar from '../components/TopBar.vue'
 import GameIcon from '../components/GameIcon.vue'
+import ToastMessage from '../components/ToastMessage.vue'
 import { getSession } from '../store/session'
 import { meApi, assocInfoApi } from '../api/game.js'
+import { loadFeature, saveFeature } from '../api/featureApi.js'
+import { normalizeFeature, HONOR_REWARDS, claimHonorReward as claimHonorRewardData } from '../data/feature.js'
 
 const session = getSession()
 const username = session ? session.username : ''
@@ -11,6 +14,19 @@ const shells = ref(0)
 const profile = ref({})
 const assoc = ref({})
 const loading = ref(true)
+const featureState = ref(null)
+const honorClaimed = ref([])
+const busy = ref('')
+const toastVisible = ref(false)
+const toastMessage = ref('')
+let toastTimer = null
+
+function showToast(msg) {
+  toastMessage.value = msg
+  toastVisible.value = true
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastVisible.value = false }, 2600)
+}
 
 async function load() {
   loading.value = true
@@ -24,6 +40,11 @@ async function load() {
   try {
     const res = await assocInfoApi(username)
     if (res && res.code === 200 && res.data) assoc.value = res.data
+  } catch (e) { /* 忽略 */ }
+  try {
+    const st = await loadFeature(username)
+    featureState.value = st
+    honorClaimed.value = (st && st.honorExchange && st.honorExchange.claimed) || []
   } catch (e) { /* 忽略 */ }
   loading.value = false
 }
@@ -69,6 +90,38 @@ const achievements = computed(() => {
 const doneCount = computed(() => achievements.value.filter((a) => a.done).length)
 const honor = computed(() => achievements.value.reduce((s, a) => s + (a.done ? 10 + Math.min(20, Math.floor(a.need / 100)) : 0), 0))
 
+// 荣誉嘉赏：荣誉值达到里程碑可一次性领取金币（每人每项限领一次）
+const honorRewards = computed(() => HONOR_REWARDS.map((r) => ({
+  ...r,
+  reached: honor.value >= r.need,
+  claimed: honorClaimed.value.includes(r.id)
+})))
+const honorClaimedCount = computed(() => honorRewards.value.filter((r) => r.claimed).length)
+const honorPct = (r) => Math.min(100, Math.round((honor.value / r.need) * 100))
+const honorCur = (r) => Math.min(honor.value, r.need)
+
+async function doClaimHonorReward(id) {
+  if (busy.value) return
+  const reward = HONOR_REWARDS.find((r) => r.id === id)
+  if (!reward || honor.value < reward.need) return
+  busy.value = id
+  try {
+    const next = claimHonorRewardData(featureState.value, honor.value, id)
+    if (!next) throw new Error('领取条件未满足')
+    const res = await saveFeature(username, next)
+    featureState.value = normalizeFeature((res && res.state) || next)
+    const st = featureState.value
+    honorClaimed.value = (st.honorExchange && st.honorExchange.claimed) || []
+    if (res && res.shells != null) shells.value = res.shells
+    else shells.value = shells.value + reward.coins
+    showToast(`🏅 已领取「${reward.name}」· ${reward.coins.toLocaleString('zh-CN')} 金币`)
+  } catch (e) {
+    showToast(e.message || '领取失败')
+  } finally {
+    busy.value = ''
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -79,7 +132,7 @@ onMounted(load)
       <header class="head">
         <div>
           <h1><GameIcon name="medals" :size="22" /> 钓道成就</h1>
-          <p>十四道里程碑，见证你的钓道修行。进度实时派生，荣誉值自动累计，无需领取。</p>
+          <p>十四道里程碑，见证你的钓道修行。进度实时派生，荣誉值自动累计，达标可兑换嘉赏。</p>
         </div>
         <div class="honor">
           <span>已完成 {{ doneCount }}/{{ achievements.length }}</span>
@@ -88,21 +141,56 @@ onMounted(load)
       </header>
 
       <div v-if="loading" class="loading">正在查阅功勋簿…</div>
-      <div v-else class="grid">
-        <div class="card" v-for="a in achievements" :key="a.id" :class="{ done: a.done }">
-          <div class="ico"><GameIcon :name="a.icon" :size="26" /></div>
-          <div class="body">
-            <div class="top">
-              <b>{{ a.name }}</b>
-              <span class="state">{{ a.done ? '已达成' : a.pct + '%' }}</span>
+      <template v-else>
+        <div class="grid">
+          <div class="card" v-for="a in achievements" :key="a.id" :class="{ done: a.done }">
+            <div class="ico"><GameIcon :name="a.icon" :size="26" /></div>
+            <div class="body">
+              <div class="top">
+                <b>{{ a.name }}</b>
+                <span class="state">{{ a.done ? '已达成' : a.pct + '%' }}</span>
+              </div>
+              <p>{{ a.desc }}</p>
+              <div class="bar"><div class="fill" :style="{ width: a.pct + '%' }"></div></div>
+              <div class="num">{{ a.cur >= a.need ? a.need : a.cur }} / {{ a.need }}</div>
             </div>
-            <p>{{ a.desc }}</p>
-            <div class="bar"><div class="fill" :style="{ width: a.pct + '%' }"></div></div>
-            <div class="num">{{ a.cur >= a.need ? a.need : a.cur }} / {{ a.need }}</div>
           </div>
         </div>
-      </div>
+
+        <section class="honor-section">
+          <div class="section-head">
+            <div>
+              <h2>荣誉嘉赏</h2>
+              <p>荣誉值达标即可兑换金币，每项限领一次 · 已领 {{ honorClaimedCount }}/{{ honorRewards.length }}</p>
+            </div>
+            <span class="honor-now">当前荣誉 {{ honor }}</span>
+          </div>
+          <div class="honor-grid">
+            <div class="honor-card" v-for="r in honorRewards" :key="r.id" :class="{ reached: r.reached, claimed: r.claimed }">
+              <div class="medal">🏅</div>
+              <div class="hbody">
+                <div class="htop">
+                  <b>{{ r.name }}</b>
+                  <span>{{ r.need }} 荣誉</span>
+                </div>
+                <p>{{ r.desc }} · 赏 {{ r.coins.toLocaleString('zh-CN') }} 金币</p>
+                <div class="bar"><div class="fill" :style="{ width: honorPct(r) + '%' }"></div></div>
+                <div class="hfoot">
+                  <span>{{ honorCur(r) }} / {{ r.need }}</span>
+                  <button
+                    class="claim-btn"
+                    :disabled="r.claimed || !r.reached || !!busy"
+                    :class="{ done: r.claimed }"
+                    @click="doClaimHonorReward(r.id)"
+                  >{{ r.claimed ? '已领取' : (r.reached ? '领取' : '荣誉不足') }}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </template>
     </div>
+    <ToastMessage :message="toastMessage" :visible="toastVisible" />
   </div>
 </template>
 
@@ -128,4 +216,28 @@ onMounted(load)
 .bar { height: 7px; background: #eef2ee; border-radius: 4px; overflow: hidden; }
 .fill { height: 100%; background: linear-gradient(90deg, #81c784, #43a047); }
 .num { margin-top: 4px; font-size: 11px; color: #9aa; text-align: right; }
+
+/* 荣誉嘉赏：成就荣誉值兑换金币 */
+.honor-section { margin-top: 26px; background: #fff; border: 2px solid #dcefe0; border-radius: 14px; padding: 18px; }
+.section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px dashed #dcefe0; }
+.section-head h2 { margin: 0 0 5px; font-size: 18px; color: #e65100; }
+.section-head p { margin: 0; font-size: 12px; color: #6a8a72; }
+.honor-now { font-size: 13px; color: #e65100; font-weight: bold; white-space: nowrap; }
+.honor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.honor-card { display: flex; gap: 10px; padding: 12px; background: #f7fbf7; border: 2px solid #e6f0e7; border-radius: 12px; }
+.honor-card.reached { border-color: #ffb74d; background: linear-gradient(180deg, #fff, #fff8e7); }
+.honor-card.claimed { border-color: #a5d6a7; background: #f2f8f2; opacity: .85; }
+.medal { width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; font-size: 22px; background: #fff3e0; border-radius: 10px; }
+.honor-card.claimed .medal { background: #e8f5e9; filter: grayscale(.4); }
+.hbody { flex: 1; min-width: 0; }
+.htop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.htop b { color: #e65100; font-size: 14px; }
+.htop span { font-size: 11px; color: #999; white-space: nowrap; }
+.hbody p { margin: 4px 0 8px; font-size: 11px; color: #6a7a6d; }
+.hfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; }
+.hfoot > span { font-size: 11px; color: #9aa; }
+.claim-btn { border: 0; border-radius: 8px; padding: 5px 14px; font-size: 12px; font-weight: bold; color: #fff; cursor: pointer; background: linear-gradient(90deg, #ffb300, #ef6c00); }
+.claim-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.claim-btn:disabled { background: #d7ddd7; color: #9aa; cursor: not-allowed; }
+.claim-btn.done { background: #a5d6a7; color: #2e7d32; }
 </style>
