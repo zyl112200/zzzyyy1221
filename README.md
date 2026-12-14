@@ -4,11 +4,18 @@
 
 | 安装包 | 说明 | 下载 |
 | --- | --- | --- |
-| **安卓 APK** | 可直接安装到手机的 WebView 应用（离线本地引擎可玩） | [app-release.apk](https://github.com/zyl112200/zzzyyy1221/releases/download/v1.0.0/app-release.apk) |
-| **完整源码 ZIP** | 前端 + 后端 + SQL + 脚本全部源码 | [zzzyyy1221-source.zip](https://github.com/zyl112200/zzzyyy1221/releases/download/v1.0.0/zzzyyy1221-source.zip) |
+| **安卓 APK（v1.1.0）** | 可直接安装到手机，内置**自动更新检测**：启动/回到前台时检查 GitHub 新版本，发现后弹窗提示下载安装 | [app-release.apk](https://github.com/zyl112200/zzzyyy1221/releases/download/v1.1.0/app-release.apk) |
+| **完整源码 ZIP（v1.1.0）** | 前端 + 后端 + SQL + Android 打包工程全部源码（已排除签名私钥） | [zzzyyy1221-source.zip](https://github.com/zyl112200/zzzyyy1221/releases/download/v1.1.0/zzzyyy1221-source.zip) |
 
 > 更多版本与更新记录见 [Releases 页面](https://github.com/zyl112200/zzzyyy1221/releases)。
 > APK 为自签名应用，首次安装需允许「未知来源」；依赖后端的功能（账号、天榜等）需另行部署 Spring Boot 服务。
+
+### 关于 APK 自动更新
+
+- App 启动或回到前台时会请求 GitHub Releases API，将最新版本号（tag）与本机版本对比。
+- 发现更高版本时弹出「发现新版本」对话框，点「立即更新」后用系统下载器下载 APK，完成后自动拉起安装界面（可覆盖旧版）。
+- 10 分钟内最多检测一次，无网络时静默跳过，不影响游戏。
+- 为了让更新检测生效：后续发布新版本时，请**递增 `android/app/build.gradle` 里的 `versionCode` / `versionName`，并用相同 tag 命名创建 Release、上传新 APK**。例如发布 `v1.2.0` 时，把 versionName 改为 `1.2.0`。
 
 ---
 
