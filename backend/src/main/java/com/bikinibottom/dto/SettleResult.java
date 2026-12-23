@@ -71,6 +71,15 @@ public class SettleResult {
     /** 力量成长类型：over-limit = 钓起超过自身上限 10% 的鱼 */
     private String powerKind;
 
+    /** 本次每部功法获得的熟练度（仅成功钓起时增长） */
+    private Integer skillProfGain;
+
+    /** 本次熟练度变化明细（含 id/name/gain/prof/full） */
+    private java.util.List<java.util.Map<String, Object>> skillProfChanges;
+
+    /** 钓后功法境界与熟练度（{ id: { lv, prof } }） */
+    private java.util.Map<String, java.util.Map<String, Integer>> skillState;
+
     /** 失败类型 */
     private String breakType;
 

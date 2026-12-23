@@ -56,8 +56,6 @@ public class GameService {
     private static final int REALM_BONUS_PER_LEVEL = 5;
     /** 观水诀对稀有及以上品级权重的加成倍率（无此功法则为 1.0） */
     private static final double GUANSHUI_BOOST = 1.6;
-    /** 无钩钓法：境界突破所需金币折扣 */
-    private static final double WUGOU_DISCOUNT = 0.85;
     /** 前端技能「巨型数值」安全上限（与本地引擎一致，超过则视为不可企及） */
     private static final long SAFE_MAX = 9007199254740991L;
     /** 根骨上限：避免 20+strength*2 整数溢出与一键修炼死循环 */
@@ -72,18 +70,19 @@ public class GameService {
     };
 
     /** 钓鱼功法定义（与前端 src/data/skills.js 一一对应，字段含义见该文件注释） */
-    public static record SkillDef(String id, String name, String icon, int cost, String desc, String effect) {
+    public static record SkillDef(String id, String name, String icon, int cost, String desc, String effect,
+                                  double base, double max) {
     }
 
     private static final List<SkillDef> SKILLS = List.of(
-            new SkillDef("jingxin", "静心诀", "🧘", 30, "心如止水，搏鱼时鱼线张力上升减缓 15%。", "张力上升 -15%"),
-            new SkillDef("xieli", "卸力诀", "🌊", 50, "借力打力，收线速度提升 18%。", "收线速度 +18%"),
-            new SkillDef("guanshui", "观水诀", "👁️", 40, "察水色、辨鱼踪，稀有及以上灵鱼现身概率显著提升。", "稀有概率 ↑"),
-            new SkillDef("siji", "四季钓经", "🍂", 35, "顺应天时，咬钩等待时间缩短 25%。", "等待时间 -25%"),
-            new SkillDef("yinling", "引灵诀", "✨", 80, "引动天地灵气入竿，钓鱼收益（金币）提升 20%。", "钓鱼收益 +20%"),
-            new SkillDef("chaoxi", "潮汐真诀", "🌕", 45, "浮漂信号更清晰，提竿命中窗口延长 0.6 秒。", "命中窗口 +0.6s"),
-            new SkillDef("wugou", "无钩钓法", "🪝", 60, "姜太公直钩钓天下，境界突破所需金币降低 15%。", "突破消耗 -15%"),
-            new SkillDef("diaodao", "钓道真解", "📜", 120, "钓形·钓气·钓心三合一，全属性小幅提升。", "全能提升")
+            new SkillDef("jingxin", "静心诀", "lotus", 30, "心如止水，搏鱼时鱼线张力上升减缓，更易稳在安全区。", "张力上升减缓", 15, 45),
+            new SkillDef("xieli", "卸力诀", "shell", 50, "借力打力，收线速度提升，巨物也拉得动。", "收线速度提升", 18, 54),
+            new SkillDef("guanshui", "观水诀", "search", 40, "察水色、辨鱼踪，稀有及以上灵鱼现身概率提升。", "稀有概率提升", 1.6, 2.6),
+            new SkillDef("siji", "四季钓经", "leaf", 35, "顺应天时，咬钩等待时间缩短。", "等待时间缩短", 25, 60),
+            new SkillDef("yinling", "引灵诀", "star", 80, "引动天地灵气入竿，钓鱼收益提升。", "钓鱼收益提升", 20, 60),
+            new SkillDef("chaoxi", "潮汐真诀", "moon", 45, "浮漂信号更清晰，提竿命中窗口延长。", "命中窗口延长", 600, 2000),
+            new SkillDef("wugou", "无钩钓法", "hook", 60, "姜太公直钩钓天下，钓道境界与功法突破所需金币降低。", "突破消耗降低", 15, 40),
+            new SkillDef("diaodao", "钓道真解", "scroll", 120, "钓形·钓气·钓心三合一，钓鱼收益额外提升。", "钓鱼收益提升", 8, 24)
     );
 
     private static final Map<String, SkillDef> SKILL_MAP;
@@ -91,9 +90,109 @@ public class GameService {
     static {
         Map<String, SkillDef> m = new LinkedHashMap<>();
         for (SkillDef s : SKILLS) {
-            m.put(s.id, s);
+            m.put(s.id(), s);
         }
         SKILL_MAP = Collections.unmodifiableMap(m);
+    }
+
+    // ---- 功法境界与熟练度常量（与前端 src/data/skills.js 同构） ----
+    private static final int SUB_PER_HEAVEN = 6;
+    private static final int SKILL_LEVEL_MAX = 99999 * SUB_PER_HEAVEN;
+    private static final int LINEAR_LEVEL_MAX = 9 * SUB_PER_HEAVEN;
+    private static final int PROF_MAX = 100;
+    private static final int[] PROF_GAIN_BY_TIER = {3, 6, 12, 22, 40}; // COMMON,RARE,LEGENDARY,MYTHIC,SHANHAI
+
+    /** 功法进度：境界等级 lv（1..SKILL_LEVEL_MAX）与熟练度 prof（0..PROF_MAX） */
+    public static record SkillProgress(int lv, int prof) {
+    }
+
+    private static final Map<String, Integer> TIER_INDEX = Map.of(
+            "COMMON", 0, "RARE", 1, "LEGENDARY", 2, "MYTHIC", 3, "SHANHAI", 4);
+
+    /** 功法在 level 的效果强度（与前端 skillPower 同构） */
+    private static double skillPower(SkillDef def, int level) {
+        if (def == null || level < 1) return 0;
+        int lv = Math.min(level, SKILL_LEVEL_MAX);
+        if (lv <= LINEAR_LEVEL_MAX) {
+            double t = (lv - 1) / (double) (LINEAR_LEVEL_MAX - 1);
+            return def.base() + (def.max() - def.base()) * t;
+        }
+        double t = 1 + Math.log((lv - 1) / (double) (LINEAR_LEVEL_MAX - 1))
+                / Math.log((SKILL_LEVEL_MAX - 1) / (double) (LINEAR_LEVEL_MAX - 1));
+        return def.base() + (def.max() - def.base()) * t;
+    }
+
+    /** 解析 user.skills 为 { id -> SkillProgress }，兼容旧纯 id 串 / id:lv:prof 串 */
+    private static Map<String, SkillProgress> parseSkillState(String raw) {
+        Map<String, SkillProgress> state = new LinkedHashMap<>();
+        if (raw == null || raw.isEmpty()) return state;
+        for (String part : raw.split(",")) {
+            String seg = part.trim();
+            if (seg.isEmpty()) continue;
+            String[] p = seg.split(":");
+            if (p.length == 0 || !SKILL_MAP.containsKey(p[0])) continue;
+            int lv = 1, prof = 0;
+            if (p.length > 1) {
+                try { lv = Math.max(1, Math.min(SKILL_LEVEL_MAX, Integer.parseInt(p[1]))); } catch (NumberFormatException ignored) {}
+            }
+            if (p.length > 2) {
+                try { prof = Math.max(0, Math.min(PROF_MAX, Integer.parseInt(p[2]))); } catch (NumberFormatException ignored) {}
+            }
+            state.put(p[0], new SkillProgress(lv, prof));
+        }
+        return state;
+    }
+
+    /** 序列化功法进度表为存档串（按 SKILLS 顺序稳定输出） */
+    private static String serializeSkillState(Map<String, SkillProgress> state) {
+        StringBuilder sb = new StringBuilder();
+        for (SkillDef def : SKILLS) {
+            SkillProgress e = state.get(def.id());
+            if (e == null) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(def.id()).append(':').append(e.lv()).append(':').append(e.prof());
+        }
+        return sb.toString();
+    }
+
+    /** 按境界计算的所有被动加成（与前端 skillBonusOf 同构）：reel,tension,wait,bite,guanshui,wugou,yield */
+    private static double[] skillBonusOf(Map<String, SkillProgress> state) {
+        double reelMul = 1, tensionMul = 1, waitMul = 1, biteAdd = 0,
+                guanshuiBoost = 1, wugouDiscount = 1, yieldMul = 1;
+        SkillProgress xieli = state.get("xieli");
+        if (xieli != null) reelMul = 1 + skillPower(SKILL_MAP.get("xieli"), xieli.lv()) / 100.0;
+        SkillProgress jingxin = state.get("jingxin");
+        if (jingxin != null) tensionMul = 1 - skillPower(SKILL_MAP.get("jingxin"), jingxin.lv()) / 100.0;
+        SkillProgress siji = state.get("siji");
+        if (siji != null) waitMul = 1 - skillPower(SKILL_MAP.get("siji"), siji.lv()) / 100.0;
+        SkillProgress chaoxi = state.get("chaoxi");
+        if (chaoxi != null) biteAdd = Math.round(skillPower(SKILL_MAP.get("chaoxi"), chaoxi.lv()));
+        SkillProgress guanshui = state.get("guanshui");
+        if (guanshui != null) guanshuiBoost = skillPower(SKILL_MAP.get("guanshui"), guanshui.lv());
+        SkillProgress wugou = state.get("wugou");
+        if (wugou != null) wugouDiscount = 1 - skillPower(SKILL_MAP.get("wugou"), wugou.lv()) / 100.0;
+        SkillProgress yinling = state.get("yinling");
+        if (yinling != null) yieldMul *= 1 + skillPower(SKILL_MAP.get("yinling"), yinling.lv()) / 100.0;
+        SkillProgress diaodao = state.get("diaodao");
+        if (diaodao != null) yieldMul *= 1 + skillPower(SKILL_MAP.get("diaodao"), diaodao.lv()) / 100.0;
+        return new double[]{reelMul, tensionMul, waitMul, biteAdd, guanshuiBoost, wugouDiscount, yieldMul};
+    }
+
+    /** 钓起指定品级鱼时每部已参悟功法获得的熟练度（与前端 proficiencyGain 同构） */
+    private static int proficiencyGain(String tier, double weight) {
+        int idx = TIER_INDEX.getOrDefault(tier, 0);
+        int base = PROF_GAIN_BY_TIER[idx];
+        int bonus = Math.min(10, (int) Math.floor(Math.log10(Math.max(1, weight)) * 2));
+        return base + bonus;
+    }
+
+    /** 从当前 level 突破到 level+1 所需金币（与前端 breakthroughCost 同构） */
+    private static long breakthroughCost(SkillDef def, int level, double wugouDiscount) {
+        if (def == null) return -1;
+        int lv = Math.max(1, level);
+        if (lv >= SKILL_LEVEL_MAX) return -1;
+        double raw = def.cost() * (10 + 8 * (lv - 1)) * Math.pow(1.25, lv - 1);
+        return Math.max(1, Math.round(raw * wugouDiscount));
     }
 
     /** 待结算的咬钩遭遇（encounterId -> encounter），并发安全以支持多请求同时结算 */
@@ -146,18 +245,26 @@ public class GameService {
         return u.getPowerRealm() == null ? 1 : u.getPowerRealm();
     }
 
-    /** 解析用户已修炼的功法 id 列表（逗号分隔存储，缺省 / 空值回退为空列表） */
+    /** 解析用户已修炼的功法 id 列表（兼容 id:lv:prof 串 / 旧纯 id 串） */
     private List<String> userSkills(User u) {
-        List<String> list = new ArrayList<>();
-        if (u.getSkills() != null && !u.getSkills().isEmpty()) {
-            for (String s : u.getSkills().split(",")) {
-                String t = s.trim();
-                if (!t.isEmpty()) {
-                    list.add(t);
-                }
-            }
+        return new ArrayList<>(parseSkillState(u.getSkills()).keySet());
+    }
+
+    /** 用户功法进度表 { id -> SkillProgress } */
+    private Map<String, SkillProgress> userSkillState(User u) {
+        return parseSkillState(u.getSkills());
+    }
+
+    /** 转为 DTO 友好结构 { id -> { lv, prof } }（与前端 skillState 同构） */
+    private static Map<String, Map<String, Integer>> skillStateDto(Map<String, SkillProgress> state) {
+        Map<String, Map<String, Integer>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, SkillProgress> en : state.entrySet()) {
+            Map<String, Integer> e = new LinkedHashMap<>();
+            e.put("lv", en.getValue().lv());
+            e.put("prof", en.getValue().prof());
+            out.put(en.getKey(), e);
         }
-        return list;
+        return out;
     }
 
     /**
@@ -248,11 +355,14 @@ public class GameService {
 
         int realm = realmOf(u);
         p.setPowerRealm(realm);
-        List<String> skills = userSkills(u);
+        Map<String, SkillProgress> sState = userSkillState(u);
+        List<String> skills = new ArrayList<>(sState.keySet());
         p.setSkills(skills);
+        double[] sBonus = skillBonusOf(sState);
+        p.setSkillState(skillStateDto(sState));
         long nextCost = realmNextCost(realm);
-        if (nextCost > 0 && nextCost < SAFE_MAX && skills.contains("wugou")) {
-            nextCost = Math.round(nextCost * WUGOU_DISCOUNT);
+        if (nextCost > 0 && nextCost < SAFE_MAX) {
+            nextCost = Math.round(nextCost * sBonus[5]); // 无钩钓法按境界折扣
         }
         p.setNextRealmCost(nextCost > 0 ? nextCost : null);
         p.setRealmBonusPct((realm - 1) * REALM_BONUS_PER_LEVEL);
@@ -546,6 +656,7 @@ public class GameService {
         // 总力量（基础 × (1+修为%)）参与全部计算：鱼重、品级、断线判定都以它为准
         int strength = profile.getPower() == null ? 10 : profile.getPower();
         List<String> skills = userSkills(u);
+        double[] sBonus = skillBonusOf(userSkillState(u));
 
         // 钓场地图：优先指定地图，其次玩家当前所在，最后回退灵湖
         Map<String, Object> map = GameMaps.get(mapId);
@@ -609,8 +720,7 @@ public class GameService {
             def = new FishDef(exFish.get("name"), exFish.get("icon"), exFish.get("lore"));
         } else {
             // 普通鱼：按品级权重抽取（观水诀提升稀有及以上权重）
-            tier = pickTier(maxCatch, rodPower, luck, premiumBait,
-                    skills.contains("guanshui") ? GUANSHUI_BOOST : 1.0);
+            tier = pickTier(maxCatch, rodPower, luck, premiumBait, sBonus[4]);
             weight = sampleWeight(tier, maxCatch) * weightMul;
             if (weight > maxCatch) {
                 weight = maxCatch;
@@ -631,9 +741,8 @@ public class GameService {
             rewardGold = 0; // 兼容字段：金石已取消
         }
 
-        // 钓鱼功法：引灵诀 +20% 收益，钓道真解 +8%（可叠加）
-        double skillYield = (skills.contains("yinling") ? 1.2 : 1.0) * (skills.contains("diaodao") ? 1.08 : 1.0);
-        rewardShells = (int) Math.round(rewardShells * skillYield);
+        // 钓鱼功法：引灵诀 / 钓道真解，按境界动态加成（可叠加）
+        rewardShells = (int) Math.round(rewardShells * sBonus[6]);
         rewardGold = 0; // 兼容字段：金石已取消
 
         double powerScore = 1500 + strength * 600.0 + rodPower * 2500.0;
@@ -743,6 +852,29 @@ public class GameService {
         if (landed) {
             u.setShells((u.getShells() == null ? 0 : u.getShells()) + pe.getRewardShells());
             // 图鉴解锁：钓起的鱼写入 codex（逗号分隔，去重）
+            // 功法熟练度：唯一来源 = 成功钓起鱼；按鱼品级与重量增长，满 PROF_MAX 封顶待突破
+            Map<String, SkillProgress> sState = userSkillState(u);
+            int gain = proficiencyGain(pe.getTier(), pe.getWeight());
+            List<Map<String, Object>> profChanges = new ArrayList<>();
+            for (Map.Entry<String, SkillProgress> en : sState.entrySet()) {
+                SkillProgress e = en.getValue();
+                if (e.prof() >= PROF_MAX) continue;
+                int before = e.prof();
+                int after = Math.min(PROF_MAX, e.prof() + gain);
+                sState.put(en.getKey(), new SkillProgress(e.lv(), after));
+                Map<String, Object> ch = new LinkedHashMap<>();
+                ch.put("id", en.getKey());
+                ch.put("name", SKILL_MAP.get(en.getKey()).name());
+                ch.put("gain", after - before);
+                ch.put("prof", after);
+                ch.put("full", after >= PROF_MAX);
+                profChanges.add(ch);
+            }
+            if (!profChanges.isEmpty()) {
+                u.setSkills(serializeSkillState(sState));
+                r.setSkillProfGain(gain);
+                r.setSkillProfChanges(profChanges);
+            }
             String codex = u.getCodex() == null ? "" : u.getCodex();
             if (Arrays.stream(codex.split(",")).noneMatch(n -> n.equals(pe.getFishName()))) {
                 u.setCodex(codex.isBlank() ? pe.getFishName() : codex + "," + pe.getFishName());
@@ -818,6 +950,7 @@ public class GameService {
         r.setCultivation(cultivationOf(u));
         r.setPower(totalPowerOf(u));        // 总力量（含修为）
         r.setRealmBonusPct((realmOf(u) - 1) * REALM_BONUS_PER_LEVEL);
+        r.setSkillState(skillStateDto(userSkillState(u)));
         return Result.success(r);
     }
 
@@ -897,7 +1030,7 @@ public class GameService {
         }
         long cost = realmNextCost(realm);
         if (cost > 0 && cost < SAFE_MAX && userSkills(u).contains("wugou")) {
-            cost = Math.round(cost * WUGOU_DISCOUNT);
+            cost = Math.round(cost * skillBonusOf(userSkillState(u))[5]);
         }
         int shells = u.getShells() == null ? 0 : u.getShells();
         if (shells < cost) {
@@ -915,7 +1048,7 @@ public class GameService {
         r.setRealmBonusPct((u.getPowerRealm() - 1) * REALM_BONUS_PER_LEVEL);
         long nextCost = realmNextCost(u.getPowerRealm());
         if (nextCost > 0 && nextCost < SAFE_MAX && userSkills(u).contains("wugou")) {
-            nextCost = Math.round(nextCost * WUGOU_DISCOUNT);
+            nextCost = Math.round(nextCost * skillBonusOf(userSkillState(u))[5]);
         }
         r.setNextRealmCost(nextCost > 0 ? nextCost : null);
         r.setMessage("突破！钓道境界升至 " + u.getPowerRealm() + " 重天，钓鱼收益 +" + r.getRealmBonusPct() + "%");
@@ -980,7 +1113,7 @@ public class GameService {
         while (realm < REALM_MAX) {
             long cost = realmNextCost(realm);
             if (cost > 0 && cost < SAFE_MAX && skills.contains("wugou")) {
-                cost = Math.round(cost * WUGOU_DISCOUNT);
+                cost = Math.round(cost * skillBonusOf(userSkillState(u))[5]);
             }
             if (shells < cost) {
                 break;
@@ -993,7 +1126,7 @@ public class GameService {
         if (times == 0) {
             long need = realmNextCost(realm);
             if (need > 0 && need < SAFE_MAX && skills.contains("wugou")) {
-                need = Math.round(need * WUGOU_DISCOUNT);
+                need = Math.round(need * skillBonusOf(userSkillState(u))[5]);
             }
             return Result.error("金币不足，突破到 " + (realm + 1) + " 重天需要 " + need + "");
         }
@@ -1009,7 +1142,7 @@ public class GameService {
         r.setRealmBonusPct((u.getPowerRealm() - 1) * REALM_BONUS_PER_LEVEL);
         long nextCost = realmNextCost(u.getPowerRealm());
         if (nextCost > 0 && nextCost < SAFE_MAX && skills.contains("wugou")) {
-            nextCost = Math.round(nextCost * WUGOU_DISCOUNT);
+            nextCost = Math.round(nextCost * skillBonusOf(userSkillState(u))[5]);
         }
         r.setNextRealmCost(nextCost > 0 ? nextCost : null);
         r.setMessage("连破 " + times + " 重天！钓道境界升至 " + u.getPowerRealm() + " 重天，收益 +" + r.getRealmBonusPct() + "%");
@@ -1026,8 +1159,8 @@ public class GameService {
     }
 
     /**
-     * 修炼钓鱼功法：消耗金币解锁被动加成。功法 id 与 src/data/skills.js 一一对应。
-     * 与本地引擎 localEngine.js 的 cultivate 同构：校验存在性 / 是否已修炼 / 金币是否充足。
+     * 参悟钓鱼功法：消耗金币解锁（一重天·入门，熟练度 0）。功法 id 与 src/data/skills.js 一一对应。
+     * 与本地引擎 localEngine.js 的 cultivate 同构。
      */
     public Result<CultivateResult> cultivate(String username, String skillId) {
         User u = getUser(username);
@@ -1038,24 +1171,70 @@ public class GameService {
         if (def == null) {
             return Result.error("功法不存在，无此传承");
         }
-        List<String> skills = userSkills(u);
-        if (skills.contains(skillId)) {
-            return Result.error("该功法已修炼，无需重复");
+        Map<String, SkillProgress> state = userSkillState(u);
+        if (state.containsKey(skillId)) {
+            return Result.error("该功法已参悟，靠钓鱼积累熟练度后可突破");
         }
         int coins = u.getShells() == null ? 0 : u.getShells();
         if (coins < def.cost()) {
-            return Result.error("金币不足，修炼《" + def.name() + "》需要 " + def.cost() + " 金币");
+            return Result.error("金币不足，参悟《" + def.name() + "》需要 " + def.cost() + " 金币");
         }
         u.setShells(coins - def.cost());
-        skills.add(skillId);
-        u.setSkills(String.join(",", skills));
+        state.put(skillId, new SkillProgress(1, 0));
+        u.setSkills(serializeSkillState(state));
         userMapper.updateById(u);
 
         CultivateResult r = new CultivateResult();
         r.setShells(u.getShells());
         r.setGoldStones(0); // 兼容字段
-        r.setSkills(skills);
-        return Result.success("成功修炼《" + def.name() + "》！", r);
+        r.setSkills(userSkills(u));
+        r.setSkillState(skillStateDto(state));
+        return Result.success("成功参悟《" + def.name() + "》！", r);
+    }
+
+    /**
+     * 功法突破：熟练度满后消耗大量金币，境界 +1、熟练度清零。
+     * 与本地引擎 localEngine.js 的 breakthrough 同构。
+     */
+    public Result<CultivateResult> breakthrough(String username, String skillId) {
+        User u = getUser(username);
+        if (u == null) {
+            return Result.error("查无此人，无法突破功法");
+        }
+        SkillDef def = SKILL_MAP.get(skillId);
+        if (def == null) {
+            return Result.error("功法不存在，无此传承");
+        }
+        Map<String, SkillProgress> state = userSkillState(u);
+        SkillProgress cur = state.get(skillId);
+        if (cur == null) {
+            return Result.error("尚未参悟《" + def.name() + "》，无法突破");
+        }
+        if (cur.prof() < PROF_MAX) {
+            return Result.error("《" + def.name() + "》熟练度未满（" + cur.prof() + "/" + PROF_MAX + "），只能钓鱼积累");
+        }
+        double wugouDiscount = skillBonusOf(state)[5];
+        long cost = breakthroughCost(def, cur.lv(), wugouDiscount);
+        if (cost < 0) {
+            return Result.error("《" + def.name() + "》已臻至最高境界");
+        }
+        int coins = u.getShells() == null ? 0 : u.getShells();
+        if (coins < cost) {
+            return Result.error("金币不足，突破《" + def.name() + "》需要 " + cost + " 金币");
+        }
+        u.setShells((int) (coins - cost));
+        int newLv = cur.lv() + 1;
+        state.put(skillId, new SkillProgress(newLv, 0));
+        u.setSkills(serializeSkillState(state));
+        userMapper.updateById(u);
+
+        CultivateResult r = new CultivateResult();
+        r.setShells(u.getShells());
+        r.setGoldStones(0);
+        r.setSkills(userSkills(u));
+        r.setSkillState(skillStateDto(state));
+        r.setCost((int) cost);
+        return Result.success("《" + def.name() + "》突破成功！境界提升至 " + newLv + " 级，消耗 " + cost + " 金币", r);
     }
 
     // ==========================================================

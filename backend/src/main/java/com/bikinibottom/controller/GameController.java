@@ -132,10 +132,17 @@ public class GameController {
         return gameService.listBaits(body.get("username"));
     }
 
-    /** 修炼钓鱼功法：POST /api/game/cultivate { "username": "xxx", "skillId": "jingxin" } */
+    /** 参悟钓鱼功法：POST /api/game/cultivate { "username": "xxx", "skillId": "jingxin" } */
     @PostMapping("/cultivate")
     public Result<CultivateResult> cultivate(@RequestBody Map<String, String> body) {
         return gameService.cultivate(body.get("username"), body.get("skillId"));
+    }
+
+    /** 功法突破：POST /api/game/breakthrough { "username": "xxx", "skillId": "jingxin" }
+     *  熟练度满后消耗大量金币提升境界，与本地引擎 /api/game/breakthrough 同构。 */
+    @PostMapping("/breakthrough")
+    public Result<CultivateResult> breakthrough(@RequestBody Map<String, String> body) {
+        return gameService.breakthrough(body.get("username"), body.get("skillId"));
     }
 
     /** AI 对话预设列表（游戏内助手用，无需登录）：POST /api/game/ai-dialogs */

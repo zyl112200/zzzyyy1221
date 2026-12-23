@@ -18,4 +18,10 @@ public class CultivateResult {
 
     /** 已修炼的钓鱼功法 id 列表（如 ["jingxin","xieli"]） */
     private List<String> skills;
+
+    /** 每部功法的境界与熟练度（{ id: { lv, prof } }，功法阁用） */
+    private java.util.Map<String, java.util.Map<String, Integer>> skillState;
+
+    /** 本次突破消耗的金币（参悟时为 0；与本地引擎返回结构保持一致） */
+    private Integer cost;
 }

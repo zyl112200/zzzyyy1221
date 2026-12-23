@@ -244,23 +244,12 @@ mvnw spring-boot:run
 - **资源联动**：钓鱼力量决定塔胜率；塔产道韵供轮回；道印加成提升钓鱼收益；灵脉产金币/灵气供升星扩建与消费；战令进度由钓鱼/爬塔/收脉自动推进。
 - 数据层 `src/data/advance.js`（Node 安全）+ `src/data/feature.js` 的 `adv*` wrapper；页面 `src/views/more/*`；回归测试 `node advance_smoke_test.mjs`（33 项）。
 
-## 实名认证 · 防沉迷 · 验证码（合规演示）
+## 登录验证码
 
-> **合规边界（务必先读）**：真正的实名核验必须对接公安权威二要素接口，个人开源项目无法也不应伪造；人脸识别属于敏感生物信息，受《个人信息保护法》约束。本模块是**本地演示实现**：身份证只做格式 + 校验位算法（GB 11643-1999）校验、**只持久化脱敏字段**（姓名掩码 + 证件掩码 + 成年标志），不落盘完整身份证号；人脸画面仅在本机 canvas 内计算，**不上传、不存储**。不能作为真实身份凭证。
+登录与注册页提供**图形验证码**（canvas 随机字符 + 旋转 + 干扰线 + 噪点，点击图片刷新，一次性校验），用于防机器刷号。
 
-登录与注册页新增**图形验证码**（canvas 随机字符 + 旋转 + 干扰线 + 噪点，点击图片刷新，一次性校验）。实名认证中心（顶栏「🔒 实名」，`/identity`）包含：
-
-| 功能 | 说明 |
-| --- | --- |
-| 实名登记 | 姓名 + 18 位身份证，校验位算法验证；成年判定精确到生日；仅存脱敏信息 |
-| 人脸核身 | 可选，基于开源 **face-api.js**（MIT，TensorFlow.js）本地活体检测：正视 → 眨眼 → 张嘴（68 点关键点眼/嘴开合判定）；模型本地化在 `public/models`（约 280KB），动态 import 懒加载 |
-| 防沉迷门禁 | 未成年：22:00–次日 8:00 宵禁禁止登录；工作日 90 分钟 / 节假日 180 分钟时长上限，达限拒绝登录 |
-| 时长统计 | 游玩时每 30 秒累计，写入本地存档；跨天自动清零；成年不受限 |
-| 优雅降级 | 摄像头/模型不可用时可「以实名信息继续」，不阻断体验 |
-
-- 数据层 `src/data/captcha.js`、`src/data/identity.js`（均 Node 安全）；组件 `src/components/CaptchaImage.vue`、`FaceVerifyDialog.vue`；本地引擎接口 `/api/identity/*` 与后端同构。
-- 回归测试：`node identity_smoke_test.mjs`（52 项，覆盖验证码、身份证校验、年龄、脱敏、宵禁、时长）。
-- **开源来源**：验证码绘制思路参考 `vue3-captcha-canvas` / `fox-captcha`（GitHub）；人脸识别使用 `justadudewhohacks/face-api.js`（MIT）。
+- 数据层 `src/data/captcha.js`（Node 安全）；组件 `src/components/CaptchaImage.vue`。
+- **开源来源**：验证码绘制思路参考 `vue3-captcha-canvas` / `fox-captcha`（GitHub）。
 
 ## 每日签到
 
@@ -306,7 +295,6 @@ mvnw spring-boot:run
 | `/pond` | 洞天福地（本命法宝 / 灵池 / 悬赏） | 需登录 |
 | `/quests` | 每日悬赏令 | 需登录 |
 | `/bond` | 仙钓道途 · 灵契阁（结契 / 升星 / 出战 / 图鉴大成 / 灵池扩建） | 需登录 |
-| `/identity` | 实名认证 · 防沉迷（实名登记 / 人脸核身 / 时长守护） | 需登录 |
 | `/more` | 更多 · 道途深处（重定向到无尽塔） | 需登录 |
 | `/more/abyss` | 无尽塔（爬塔 / 战力检定 / 道韵） | 需登录 |
 | `/more/vein` | 灵脉（离线挂机 / 升级提产） | 需登录 |
@@ -434,7 +422,6 @@ mvnw spring-boot:run
 > 经济回归测试：`node coin_smoke_test.mjs`（单一货币 / 旧存档迁移）；爆率回归：`node odds_smoke_test.mjs`。
 > 新系统回归测试：`node feature_smoke_test.mjs`（功法阁 + 每日签到，24 项）、`node achievement_smoke_test.mjs`（成就，18 项）。
 > 仙钓道途回归测试：`node bond_smoke_test.mjs`（灵契目录 / 结契升星 / 出战位 / 灵池扩建 / 图鉴大成 / bondFx，15 项）。
-> 实名/防沉迷回归测试：`node identity_smoke_test.mjs`（验证码 / 身份证校验位 / 成年判定 / 脱敏 / 宵禁 / 时长，52 项）。
 > **金币同步回归测试：`node sync_smoke_test.mjs`（13 项，固化双重发币 / 差额 clamp / 幂等修复）**。
 > 新功能端到端验证：`node verify-features.mjs`（经 `192.168.68.76:8081` 代理实测后端地图、选图持久化、10 任务、真人报名匹配）。
 
@@ -446,7 +433,7 @@ mvnw spring-boot:run
 | - | ---- | ---- |
 | 1 | 钓鱼双重发币：`settle()` 已发金币，洞天 `applyCatch` 又把 `coins` 计入 `earnedTotal`，经 `saveFeature` 差额再发一次 | `applyCatch` 不再把钓获金币计入 `earnedTotal`；`earnedTotal` 只记洞天内部收支（悬赏/淬炼/扩建/灵契/更多玩法） |
 | 2 | 洞天页进场金币显示 0（与主页不一致） | `PondView.load()` 增加 `meApi` 加载全局金币余额 |
-| 3 | 更多/实名/悬赏等页面顶栏金币显示 0 | `MoreLayout`、`IdentityView`、`QuestsView` 进场加载金币；`TopBar` 监听全局 `bikini:coins-changed` 事件实时同步 |
+| 3 | 更多/悬赏等页面顶栏金币显示 0 | `MoreLayout`、`QuestsView` 进场加载金币；`TopBar` 监听全局 `bikini:coins-changed` 事件实时同步 |
 | 4 | 后端 `FeatureService.normalize()` 丢弃 `spiritBonds`/`advance`，在线模式灵契/更多玩法进度每次保存都归零 | 先整体透传 raw 字段再规范化已知字段 |
 | 5 | 差额 `delta` 被 clamp 到 ±20万，但存入的 `earnedTotal` 是未截断值，导致净值错位 | 存回 `prev + delta`（实际入账值） |
 | 6 | 后端金币 `Integer` 溢出风险 | 保存时夹到 `Integer.MAX_VALUE`（与协会奖励一致） |
@@ -495,7 +482,6 @@ npm run online             # 构建 + 起局域网服务（推荐）
 ├── achievement_smoke_test.mjs # ★ 成就系统回归
 ├── bond_smoke_test.mjs       # ★ 灵契系统回归（15 项）
 ├── advance_smoke_test.mjs    # ★ 更多玩法回归（塔/脉/轮回/战令，33 项）
-├── identity_smoke_test.mjs   # ★ 实名/防沉迷/验证码回归（52 项）
 ├── sync_smoke_test.mjs       # ★ 金币同步/双重发币回归（13 项）
 ├── start-all.bat             # 一键：后端 + 前端 + 自检 + 打开浏览器
 ├── start.bat / start.sh      # 一键构建并启动在线站点（局域网可访问）
@@ -517,9 +503,7 @@ npm run online             # 构建 + 起局域网服务（推荐）
 │   ├── data/bonds.js            # ★ 仙钓道途：灵契目录 / 升星 / 出战 / 图鉴大成 / 加成合成
 │   ├── data/advance.js          # ★ 更多玩法：无尽塔 / 灵脉 / 轮回 / 战令（Node 安全数据层）
 │   ├── data/captcha.js          # ★ 图形验证码：字符/干扰线/噪点绘制参数（Node 安全）
-│   ├── data/identity.js         # ★ 实名认证/防沉迷：身份证校验位/年龄/脱敏/宵禁门禁（Node 安全）
 │   ├── api/featureApi.js        # ★ 洞天状态存取（/api/feature/*）
-│   ├── api/identityApi.js       # ★ 实名/防沉迷/时长存取（/api/identity/*）
 │   ├── store/
 │   │   ├── session.js           # 登录会话
 │   │   └── aiAssistant.js       # 助手状态（离线问答）
@@ -535,7 +519,6 @@ npm run online             # 构建 + 起局域网服务（推荐）
 │   │   ├── LeaderboardView.vue # ★ 仙钓天榜（财富 / 巨物 / 图鉴 / 综合 / 勤修）
 │   │   ├── PondView.vue        # ★ 洞天福地（本命法宝淬炼 / 灵池 / 战绩）
 │   │   ├── BondView.vue        # ★ 仙钓道途 · 灵契阁（结契 / 升星 / 出战 / 图鉴大成）
-│   │   ├── IdentityView.vue    # ★ 实名认证 · 防沉迷中心
 │   │   ├── more/               # ★ 更多 · 道途深处（二级导航 + 四条长期养成线）
 │   │   │   ├── MoreLayout.vue  # 二级导航容器
 │   │   │   ├── AbyssView.vue   # 无尽塔
@@ -551,10 +534,8 @@ npm run online             # 构建 + 起局域网服务（推荐）
 │       ├── AiAssistant.vue     # 钓鱼助手（右下角悬浮，离线可用）
 │       ├── SignInDialog.vue    # ★ 每日签到面板（右下角礼物按钮）
 │       ├── CaptchaImage.vue    # ★ 图形验证码（canvas 绘制，点击刷新，一次性校验）
-│       ├── FaceVerifyDialog.vue# ★ 人脸核身（face-api.js 本地活体检测，抓帧不上传）
 │       ├── LoginCard.vue / RegisterCard.vue  # 登录/注册（含验证码）
 │       └── ToastMessage.vue
-│   ├── public/models/        # ★ face-api.js 本地模型（TinyFaceDetector + 68点，约280KB）
 └── backend/                  # Spring Boot 后端（绑定 0.0.0.0:8080，局域网可达）
     ├── pom.xml
     ├── mvnw / mvnw.cmd       # Maven Wrapper（首次运行自动下载 Maven）

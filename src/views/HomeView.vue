@@ -19,7 +19,7 @@ import { applyCatch, normalizeFeature, blessingOf, forgeBonus } from '../data/fe
 import { loadFeature, saveFeature } from '../api/featureApi.js'
 import { totalBondFx as computeTotalBondFx } from '../data/bonds.js'
 import { advanceFx as computeAdvanceFx, mergeBondFx, progressPassCatch } from '../data/advance.js'
-import { addPlayTime } from '../api/identityApi.js'
+import { skillBonusOf, parseSkillState } from '../data/skills.js'
 
 const session = getSession()
 const username = session ? session.username : ''
@@ -40,7 +40,8 @@ const profile = reactive({
   maxCatchWeight: 0,
   totalBait: 0,
   luckOwned: false,
-  skills: [],          // 已修炼功法 id 列表（功法阁）
+  skills: [],          // 已修炼功法 id 列表（功法阁，兼容旧字段）
+  skillState: {},      // 每部功法境界与熟练度
   inventory: []
 })
 
@@ -66,9 +67,6 @@ const envTensionMul = computed(() => {
 })
 const envWaitMul = computed(() => (activeSky.value.effects || {}).waitMul || 1)
 let skyTimer = null
-// 防沉迷：在线时长统计（每 60 秒累计 1 分钟，卸载时结算零头）
-let playTimer = null
-let playSeconds = 0
 
 // phases: idle | casting | waiting | bite | fight | result
 const phase = ref('idle')
@@ -145,7 +143,8 @@ const odds = computed(() => {
     rodPower: profile.equippedRodPower || 0,
     luck: !!profile.luckOwned,
     premium: (selectedBait.value && selectedBait.value.power > 0) || false,
-    guanshui: Array.isArray(profile.skills) && profile.skills.includes('guanshui'),
+    guanshui: skillBonus.value.guanshuiBoost > 1,
+    guanshuiBoost: skillBonus.value.guanshuiBoost,
     exBaseRate: m.exclusiveRate || 0,
     exMin: m.exMin != null ? m.exMin : 1,
     exMax: m.exMax != null ? m.exMax : 1
@@ -1026,6 +1025,12 @@ async function settleOutcome(landed, breakType) {
       profile.power = res.data.power            // 总力量（含修为）
       profile.basePower = res.data.basePower
       profile.cultivation = res.data.cultivation
+      if (res.data.skillState) profile.skillState = res.data.skillState
+      // 功法熟练度满时提示可前往功法阁突破
+      const ready = (res.data.skillProfChanges || []).filter((c) => c.full)
+      if (ready.length) {
+        setTimeout(() => showToast(`《${ready[0].name}》熟练度已满，可去功法阁花金币突破！`), 900)
+      }
       recent.value.unshift({
         icon: res.data.fishIcon,
         name: res.data.fishName,
@@ -1087,16 +1092,13 @@ function closeResult() {
 }
 
 // ---------------- 钓鱼功法（功法阁修炼后在此生效） ----------------
-// 后端 cast/settle 已按 skills 计算稀有率与收益加成；这里补上搏鱼手感类加成，
-// 让静心诀 / 卸力诀 / 四季钓经 / 潮汐真诀在前端抛竿与拉扯时同样真实生效。
+// 后端 cast/settle 已按功法境界计算稀有率与收益加成；这里补上搏鱼手感类加成，
+// 让静心诀 / 卸力诀 / 四季钓经 / 潮汐真诀随境界提升在前端抛竿与拉扯时同样真实生效。
 const skillBonus = computed(() => {
-  const s = Array.isArray(profile.skills) ? profile.skills : []
-  return {
-    reelMul: s.includes('xieli') ? 1.18 : 1,     // 卸力诀：收线 +18%
-    tensionMul: s.includes('jingxin') ? 0.85 : 1, // 静心诀：张力上升 -15%
-    waitMul: s.includes('siji') ? 0.75 : 1,       // 四季钓经：等待 -25%
-    biteAdd: s.includes('chaoxi') ? 600 : 0       // 潮汐真诀：命中窗口 +0.6s
-  }
+  const st = profile.skillState && Object.keys(profile.skillState).length
+    ? profile.skillState
+    : parseSkillState(profile.skills)
+  return skillBonusOf(st)
 })
 
 // ---------------- 展示辅助 ----------------
@@ -1123,17 +1125,6 @@ onMounted(() => {
   loadFeature(username).then((s) => { featureState.value = s }).catch(() => {})
   // 天时每 30 秒刷新，跨时辰自动换象
   skyTimer = setInterval(() => { skyNow.value = skyAt() }, 30000)
-  // 防沉迷：在线时长统计（本地引擎模式，写回当日累计分钟）
-  if (username) {
-    playTimer = setInterval(() => {
-      playSeconds += 30
-      if (playSeconds >= 60) {
-        const mins = Math.floor(playSeconds / 60)
-        playSeconds -= mins * 60
-        addPlayTime(mins * 60).catch(() => {})
-      }
-    }, 30000)
-  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncViewport)
@@ -1148,9 +1139,6 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearTimeout(mapSwitchTimer)
   clearInterval(skyTimer)
-  // 结算在线时长零头
-  if (playTimer) { clearInterval(playTimer); playTimer = null }
-  if (username && playSeconds > 0) addPlayTime(playSeconds).catch(() => {})
   stopVibrate()
 })
 </script>

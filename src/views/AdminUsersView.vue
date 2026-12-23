@@ -1,8 +1,8 @@
 <script setup>
 import GameIcon from '../components/GameIcon.vue'
+import AdminLayout from './AdminLayout.vue'
 import { reactive, ref, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { getAdminSession, clearAdminSession } from '../admin/store.js'
+import { getAdminSession } from '../admin/store.js'
 import {
   listUsers,
   updateUser,
@@ -11,7 +11,6 @@ import {
   createUser
 } from '../api/admin.js'
 
-const router = useRouter()
 const admin = getAdminSession()
 const adminName = admin ? admin.username : ''
 
@@ -78,12 +77,6 @@ function changePage(delta) {
 }
 
 onMounted(loadUsers)
-
-// ---------- 退出 ----------
-function logout() {
-  clearAdminSession()
-  router.push('/admin')
-}
 
 // ---------- 编辑 ----------
 const showEdit = ref(false)
@@ -236,19 +229,8 @@ function formatTime(t) {
 </script>
 
 <template>
+<AdminLayout>
   <div class="admin">
-    <header class="topbar">
-      <div class="brand"><GameIcon name="tools" :size="19" /> 后台管理系统</div>
-      <nav class="nav">
-        <router-link to="/admin/home">控制台</router-link>
-        <router-link to="/admin/users" class="active">用户管理</router-link>
-      </nav>
-      <div class="right">
-        <span class="who"><GameIcon name="user" :size="16" /> {{ adminName }}</span>
-        <button class="logout" @click="logout">退出登录</button>
-      </div>
-    </header>
-
     <main class="content">
       <section class="panel">
         <h2><GameIcon name="user" :size="19" /> 用户管理</h2>
@@ -412,77 +394,16 @@ function formatTime(t) {
 
     <div class="toast" v-if="toastVisible">{{ toast }}</div>
   </div>
+</AdminLayout>
 </template>
 
 <style scoped>
 .admin {
-  min-height: 100vh;
-  background: linear-gradient(160deg, #04203c 0%, #072c4f 45%, #04131f 100%);
-  color: #eaf6ff;
-}
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 22px;
-  background: rgba(2, 30, 56, 0.9);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-}
-.brand {
-  font-weight: bold;
-  font-size: 18px;
-  color: #ffd54f;
-  letter-spacing: 1px;
-}
-.nav {
-  display: flex;
-  gap: 6px;
-}
-.nav a {
-  color: #cdeffd;
-  text-decoration: none;
-  font-size: 14px;
-  padding: 6px 14px;
-  border-radius: 10px;
-  transition: background 0.15s, color 0.15s;
-}
-.nav a:hover {
-  background: rgba(41, 182, 246, 0.18);
-}
-.nav a.active {
-  background: #ffd54f;
-  color: #043a2a;
-  font-weight: bold;
-}
-.right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.who {
-  color: #cdeffd;
-  font-size: 14px;
-}
-.logout {
-  background: #ff6b6b;
-  border: none;
-  color: #fff;
-  padding: 6px 14px;
-  border-radius: 10px;
-  cursor: pointer;
-  font-weight: bold;
-}
-.logout:hover {
-  background: #ff5252;
+  min-height: 100%;
 }
 .content {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 26px 18px 60px;
 }
 .panel {
   background: rgba(255, 255, 255, 0.97);

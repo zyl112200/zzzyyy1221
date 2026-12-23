@@ -96,9 +96,9 @@ function exclusiveTierProbs(exMin, exMax, cap) {
 }
 
 /** 普通鱼 pickTier：按权重轮盘抽取的各品级概率 */
-function normalTierProbs({ maxCatch, rodPower, luck, premium, guanshui, dropRates }) {
+function normalTierProbs({ maxCatch, rodPower, luck, premium, guanshui, guanshuiBoost, dropRates }) {
   const luckFactor = 1 + rodPower * 0.12 + (luck ? 0.5 : 0) + (premium ? 0.35 : 0)
-  const skillLuck = guanshui ? GUANSHUI_BOOST : 1.0
+  const skillLuck = guanshui ? (guanshuiBoost || GUANSHUI_BOOST) : 1.0
   const weights = {}
   let total = 0
   for (const code of TIER_ORDER) {
@@ -128,6 +128,7 @@ const round1 = (v) => Math.round(v * 10) / 10
  * @param {boolean} opts.luck      是否拥有幸运物
  * @param {boolean} opts.premium   当前鱼饵是否高级饵（power > 0）
  * @param {boolean} opts.guanshui  是否修炼观水诀
+ * @param {number} opts.guanshuiBoost 观水诀按境界计算的稀有提权倍率（缺省 1.6）
  * @param {number} opts.exBaseRate 当前地图专属鱼基础概率（0~1）
  * @param {number} opts.exMin      当前地图专属鱼倍数下限
  * @param {number} opts.exMax      当前地图专属鱼倍数上限
@@ -141,6 +142,7 @@ export function calcFishingOdds(opts = {}) {
     luck = false,
     premium = false,
     guanshui = false,
+    guanshuiBoost = GUANSHUI_BOOST,
     exBaseRate = 0,
     exMin = 1,
     exMax = 1,
@@ -163,6 +165,7 @@ export function calcFishingOdds(opts = {}) {
     luck: !!luck,
     premium: !!premium,
     guanshui: !!guanshui,
+    guanshuiBoost,
     dropRates
   })
 

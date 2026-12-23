@@ -4,8 +4,7 @@ import CaptchaImage from './CaptchaImage.vue'
 import { ref, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { loginApi } from '../api/auth'
-import { setSession, clearSession } from '../store/session'
-import { checkLoginGate } from '../api/identityApi.js'
+import { setSession } from '../store/session'
 
 const emit = defineEmits(['toast'])
 const router = useRouter()
@@ -24,14 +23,14 @@ let gateTimers = []
 
 onBeforeUnmount(() => gateTimers.forEach(clearTimeout))
 
-/** 未实名用户登录后直接送到认证页，其余情况进入主页 */
-function openGate(username, needRealname = false) {
+/** 登录成功后的仙门过场，随后进入主页 */
+function openGate() {
   gateOpening.value = true
   gatePhase.value = 0
   gateTimers.push(setTimeout(() => { gatePhase.value = 1 }, 420))
   gateTimers.push(setTimeout(() => { gatePhase.value = 2 }, 980))
   gateTimers.push(setTimeout(() => {
-    router.push(needRealname ? '/identity' : '/home').catch(() => { gateOpening.value = false })
+    router.push('/home').catch(() => { gateOpening.value = false })
   }, 1500))
 }
 
@@ -61,27 +60,10 @@ async function onSubmit() {
       emit('toast', res.message || '登录失败')
       return
     }
-    // 先写入新会话，再校验门禁——否则 verifyToken 会依赖较旧的 session 误判
     setSession(res.data, remember.value)
-    // 防沉迷门禁：未实名只引导认证、不拦截；未成年宵禁/时长用尽才真正拒绝
-    const gate = await checkLoginGate()
-    const gateCode = gate && gate.data && gate.data.code
-    const needRealname = gateCode === 'NEED_REALNAME'
-    const blocked = (gate && (gate.code === 403 || (gate.data && gate.data.allowed === false))) && !needRealname
-    if (blocked) {
-      clearSession()
-      emit('toast', gate.message || '当前时段不可登录')
-      return
-    }
     captchaInput.value = ''
-    if (needRealname) {
-      emit('toast', '请先完成实名认证，已为你打开认证页')
-    } else if (gate.data && gate.data.realname && !gate.data.realname.verified) {
-      emit('toast', (res.message || '欢迎回来') + ' · 请前往实名认证完善仙籍')
-    } else {
-      emit('toast', res.message || ('欢迎回到仙钓大陆，' + username.value.trim() + '！'))
-    }
-    openGate(username.value.trim(), needRealname)
+    emit('toast', res.message || ('欢迎回到仙钓大陆，' + username.value.trim() + '！'))
+    openGate()
   } catch (e) {
     emit('toast', e.message || '连不上仙门中枢，请确认后端已开启')
   } finally {

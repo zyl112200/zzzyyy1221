@@ -22,9 +22,10 @@ import { skyAt, skyEffects } from '../data/sky.js'
 import { rollFortune, fortuneBonusShells } from '../data/fortune.js'
 import { forgeBonus, normalizeFeature } from '../data/feature.js'
 import {
-  normalizeRealname, checkPlayGate,
-  addPlayTime as addPlayTimeToState, localDateKey
-} from '../data/identity.js'
+  SKILL_MAP, PROF_MAX,
+  parseSkillState, serializeSkillState, skillBonusOf,
+  proficiencyGain, breakthroughCost, skillIdsOf
+} from '../data/skills.js'
 
 const DB_KEY = 'bikini_local_db_v3'
 
@@ -275,29 +276,30 @@ const POOLS = {
 }
 
 // ============================================================
-//  钓鱼功法（与后端 GameService.SKILLS 一一对应）
-//  后端用「是否已修炼」的布尔模型并已把加成接入战斗；本地引擎同构实现，
-//  保证离线模式修炼功法后，稀有率 / 收益 / 突破折扣等加成立即生效。
+//  钓鱼功法（与后端 GameService.SKILLS / src/data/skills.js 同构）
+//  成长模型：参悟解锁 → 钓鱼积累熟练度 → 满熟练度花大量金币突破升境界；
+//  被动效果随境界增强，稀有率 / 收益 / 手感 / 突破折扣等加成立即生效。
 // ============================================================
 const SKILL_CATALOG = [
-  { id: 'jingxin', name: '静心诀', icon: 'lotus', cost: 30, desc: '心如止水，搏鱼时鱼线张力上升减缓 15%，更易稳在安全区。', effect: '张力上升 -15%' },
-  { id: 'xieli', name: '卸力诀', icon: 'shell', cost: 50, desc: '借力打力，收线速度提升 18%，巨物也拉得动。', effect: '收线速度 +18%' },
-  { id: 'guanshui', name: '观水诀', icon: 'search', cost: 40, desc: '察水色、辨鱼踪，稀有及以上灵鱼现身概率提升 60%。', effect: '稀有概率 +60%' },
-  { id: 'siji', name: '四季钓经', icon: 'leaf', cost: 35, desc: '顺应天时，咬钩等待时间缩短 25%。', effect: '等待时间 -25%' },
-  { id: 'yinling', name: '引灵诀', icon: 'star', cost: 80, desc: '引天地灵气入竿，钓鱼金币收益提升 20%。', effect: '钓鱼收益 +20%' },
-  { id: 'chaoxi', name: '潮汐真诀', icon: 'moon', cost: 45, desc: '浮漂信号更清晰，提竿命中窗口延长 0.6 秒。', effect: '命中窗口 +0.6s' },
-  { id: 'wugou', name: '无钩钓法', icon: 'hook', cost: 60, desc: '姜太公直钩钓天下，钓道突破消耗降低 15%。', effect: '突破消耗 -15%' },
-  { id: 'diaodao', name: '钓道真解', icon: 'scroll', cost: 120, desc: '钓形·钓气·钓心三合一，钓鱼收益额外提升 8%。', effect: '钓鱼收益 +8%' }
+  { id: 'jingxin', name: '静心诀', icon: 'lotus', cost: 30, desc: '心如止水，搏鱼时鱼线张力上升减缓，更易稳在安全区。', effect: '张力上升减缓' },
+  { id: 'xieli', name: '卸力诀', icon: 'shell', cost: 50, desc: '借力打力，收线速度提升，巨物也拉得动。', effect: '收线速度提升' },
+  { id: 'guanshui', name: '观水诀', icon: 'search', cost: 40, desc: '察水色、辨鱼踪，稀有及以上灵鱼现身概率提升。', effect: '稀有概率提升' },
+  { id: 'siji', name: '四季钓经', icon: 'leaf', cost: 35, desc: '顺应天时，咬钩等待时间缩短。', effect: '等待时间缩短' },
+  { id: 'yinling', name: '引灵诀', icon: 'star', cost: 80, desc: '引天地灵气入竿，钓鱼金币收益提升。', effect: '钓鱼收益提升' },
+  { id: 'chaoxi', name: '潮汐真诀', icon: 'moon', cost: 45, desc: '浮漂信号更清晰，提竿命中窗口延长。', effect: '命中窗口延长' },
+  { id: 'wugou', name: '无钩钓法', icon: 'hook', cost: 60, desc: '姜太公直钩钓天下，钓道境界与功法突破消耗降低。', effect: '突破消耗降低' },
+  { id: 'diaodao', name: '钓道真解', icon: 'scroll', cost: 120, desc: '钓形·钓气·钓心三合一，钓鱼收益额外提升。', effect: '钓鱼收益提升' }
 ]
 const SKILL_MAP_LOCAL = new Map(SKILL_CATALOG.map((s) => [s.id, s]))
 
-/** 用户已修炼功法 id 列表（兼容数组 / 逗号分隔字符串） */
+/** 用户功法进度表 { [id]: { lv, prof } }（兼容旧 id 列表 / 逗号串） */
+function skillStateOf(u) {
+  return parseSkillState(u.skills)
+}
+/** 用户已修炼功法 id 列表（兼容数组 / 逗号串 / id:lv:prof 串） */
 function skillsOf(u) {
-  if (Array.isArray(u.skills)) return u.skills
-  if (typeof u.skills === 'string' && u.skills.trim()) {
-    return u.skills.split(',').map((s) => s.trim()).filter(Boolean)
-  }
-  return []
+  if (Array.isArray(u.skills)) return skillIdsOf(u.skills)
+  return skillIdsOf(u.skills)
 }
 
 // ============================================================
@@ -407,7 +409,8 @@ function buildProfile(u) {
       : (typeof u.codex === 'string' && u.codex.trim()
           ? u.codex.split(',').map((s) => s.trim()).filter(Boolean)
           : []),
-    skills: skillsOf(u), // 已修炼功法 id 列表（功法阁用）
+    skills: skillsOf(u), // 已修炼功法 id 列表（兼容旧字段）
+    skillState: skillStateOf(u), // 每部功法的境界与熟练度（功法阁用）
     inventory
   }
 }
@@ -488,14 +491,14 @@ function cast(username, baitId, mapId, blessing, bondFxRaw) {
     persist()
   }
 
-  // 后台金币奖励倍率 × 功法收益加成（引灵诀 +20%、钓道真解 +8%）
+  // 后台金币奖励倍率 × 功法收益加成（引灵诀 / 钓道真解，按境界动态计算）
   const admin = safeAdminConfig()
   const adminCoinMul = admin && admin.currency ? admin.currency.shellMultiplier : 1
-  const mySkills = skillsOf(u)
-  const skillYield = (mySkills.includes('yinling') ? 1.2 : 1) * (mySkills.includes('diaodao') ? 1.08 : 1)
-  const coinMulAdj = adminCoinMul * skillYield
-  // 观水诀：稀有及以上更易现身——小幅上浮普通鱼重量倍数，使品级更易跨入 RARE+
-  const guanshui = mySkills.includes('guanshui')
+  const sBonus = skillBonusOf(skillStateOf(u))
+  const coinMulAdj = adminCoinMul * sBonus.yieldMul
+  // 观水诀：稀有及以上更易现身——按境界把稀有提权系数折算成普通鱼重量上浮
+  const guanshuiMul = (sBonus.guanshuiBoost - 1) / (1.6 - 1) // 一重天入门 = 1
+  const guanshui = guanshuiMul > 0
 
   // ===== 新玩法：天时灵汐 / 仙缘奇遇 / 本命法宝，在抛竿瞬间合成三组倍率 =====
   // 天时按本地时间确定性计算（与后端 SkyUtil 同构）；奇遇约 22% 触发；
@@ -542,7 +545,7 @@ function cast(username, baitId, mapId, blessing, bondFxRaw) {
     else if (r < 0.85) m = 1.0 + Math.random() * 0.5 // 1.0 ~ 1.5（自身极限）
     else m = 1.5 + Math.random() * 2.5 // 1.5 ~ 4.0（超极限）
     // 观水诀：把低倍数区间的鱼向上提，让稀有品级更易出现（与后端提权逻辑等效）
-    if (guanshui && m < 1.5) m = Math.min(1.5, m * 1.35)
+    if (guanshui && m < 1.5) m = Math.min(1.5, m * (1 + 0.35 * guanshuiMul))
     weight = round1(power * m * weightMul)
     if (weight > maxCatch) weight = maxCatch
     tier = tierByMul(weight / power)
@@ -753,20 +756,48 @@ function skillCatalog() {
   return ok(SKILL_CATALOG)
 }
 
-/** 修炼功法：消耗金币解锁被动加成，与后端 cultivate 同构 */
+/** 参悟功法：消耗金币解锁（一重天·入门，熟练度 0），与后端 cultivate 同构 */
 function cultivate(username, skillId) {
   const u = userByName(String(username || '').trim())
   if (!u) return err('仙门名录上没有此人')
   const def = SKILL_MAP_LOCAL.get(String(skillId || ''))
   if (!def) return err('功法不存在，无此传承')
-  const skills = skillsOf(u)
-  if (skills.includes(def.id)) return err('该功法已修炼，无需重复')
+  const state = skillStateOf(u)
+  if (state[def.id]) return err('该功法已参悟，靠钓鱼积累熟练度后可突破')
   const shells = u.shells == null ? 0 : u.shells
-  if (shells < def.cost) return err(`金币不足，修炼《${def.name}》需要 ${def.cost} 金币`)
+  if (shells < def.cost) return err(`金币不足，参悟《${def.name}》需要 ${def.cost} 金币`)
   u.shells = shells - def.cost
-  u.skills = [...skills, def.id]
+  state[def.id] = { lv: 1, prof: 0 }
+  u.skills = serializeSkillState(state)
   persist()
-  return ok({ shells: u.shells, goldStones: 0, skills: u.skills }, `成功修炼《${def.name}》！`)
+  return ok({ shells: u.shells, goldStones: 0, skills: skillsOf(u), skillState: state }, `成功参悟《${def.name}》！`)
+}
+
+/** 功法突破：熟练度满后消耗大量金币，境界 +1、熟练度清零 */
+function breakthrough(username, skillId) {
+  const u = userByName(String(username || '').trim())
+  if (!u) return err('仙门名录上没有此人')
+  const def = SKILL_MAP_LOCAL.get(String(skillId || ''))
+  if (!def) return err('功法不存在，无此传承')
+  const state = skillStateOf(u)
+  const cur = state[def.id]
+  if (!cur) return err(`尚未参悟《${def.name}》，无法突破`)
+  if (cur.prof < PROF_MAX) {
+    return err(`《${def.name}》熟练度未满（${cur.prof}/${PROF_MAX}），只能钓鱼积累`)
+  }
+  const wugouDiscount = skillBonusOf(state).wugouDiscount
+  const cost = breakthroughCost(def, cur.lv, wugouDiscount)
+  if (cost == null) return err(`《${def.name}》已臻至最高境界`)
+  const shells = u.shells == null ? 0 : u.shells
+  if (shells < cost) return err(`金币不足，突破《${def.name}》需要 ${cost} 金币`)
+  u.shells = shells - cost
+  state[def.id] = { lv: cur.lv + 1, prof: 0 }
+  u.skills = serializeSkillState(state)
+  persist()
+  return ok(
+    { shells: u.shells, goldStones: 0, skills: skillsOf(u), skillState: state, cost },
+    `《${def.name}》突破成功！境界提升至 ${cur.lv + 1} 级，消耗 ${cost} 金币`
+  )
 }
 
 function settle({ username, encounterId, landed, breakType }) {
@@ -800,6 +831,22 @@ function settle({ username, encounterId, landed, breakType }) {
     if (!u.codex.includes(pe.fishName)) {
       u.codex.push(pe.fishName)
       r.codexUnlocked = pe.fishName
+    }
+    // 功法熟练度：唯一来源 = 成功钓起鱼；按鱼品级与重量增长，满 PROF_MAX 封顶待突破
+    const sState = skillStateOf(u)
+    const gain = proficiencyGain(pe.tier, pe.weight)
+    const profChanges = []
+    for (const id of Object.keys(sState)) {
+      const e = sState[id]
+      if (e.prof >= PROF_MAX) continue
+      const before = e.prof
+      e.prof = Math.min(PROF_MAX, e.prof + gain)
+      profChanges.push({ id, name: defNameOf(id), gain: e.prof - before, prof: e.prof, full: e.prof >= PROF_MAX })
+    }
+    if (profChanges.length) {
+      u.skills = serializeSkillState(sState)
+      r.skillProfGain = gain
+      r.skillProfChanges = profChanges
     }
     r.landed = true
     r.rewardShells = pe.rewardShells
@@ -855,7 +902,13 @@ function settle({ username, encounterId, landed, breakType }) {
   r.power = powerOf(u)          // 总力量（供前端展示与结算回写）
   r.basePower = basePowerOf(u)  // 基础力量
   r.cultivation = cultivationOf(u) // 修为百分比
+  r.skillState = skillStateOf(u)   // 功法境界与熟练度（供结算面板展示）
   return ok(r)
+}
+
+function defNameOf(id) {
+  const d = SKILL_MAP_LOCAL.get(id)
+  return d ? d.name : id
 }
 
 // ============================================================
@@ -998,72 +1051,10 @@ function login({ username, password, captchaOk }) {
   if (u.password !== password) return err('护道法印不对，心魔可趁机而入了')
   // 验证码校验：前端组件校验后传入 captchaOk=true；缺省时也允许（兼容测试/老存档）
   if (captchaOk === false) return err('仙符不对，请重新辨认')
-  // 防沉迷门禁：仅当账号已实名且为未成年时严格限制
-  const rn = normalizeRealname(u.realname)
-  if (rn.verified && !rn.adult) {
-    const gate = checkPlayGate(rn, u.playState)
-    if (!gate.allowed) return { code: 403, message: gate.reason, data: null }
-  }
   return ok(
     { id: u.id, username: u.username, email: u.email, permission: u.permission, shells: u.shells, goldStones: u.goldStones, power: powerOf(u), basePower: basePowerOf(u), cultivation: cultivationOf(u), currentMap: u.currentMap || DEFAULT_MAP },
     `登仙成功，欢迎回到仙钓大陆`
   )
-}
-
-// ============================================================
-//  实名认证 / 防沉迷（本地引擎同构）
-// ============================================================
-/** 读取实名状态（脱敏数据，直接在用户存档上） */
-function getRealname(username) {
-  const u = userByName(String(username || '').trim())
-  return ok(normalizeRealname(u && u.realname))
-}
-
-/** 保存实名状态（只存脱敏字段） */
-function saveRealname(username, data) {
-  const u = userByName(String(username || '').trim())
-  if (!u) return err('用户不存在，无法登记仙籍')
-  const rn = normalizeRealname(data)
-  // 再次兜底：绝不落盘完整姓名/身份证，只保留脱敏字段
-  u.realname = {
-    verified: rn.verified,
-    nameMasked: rn.nameMasked,
-    idMasked: rn.idMasked,
-    adult: rn.adult,
-    birthYear: rn.birthYear,
-    age: rn.age,
-    method: rn.method,
-    faceVerified: rn.faceVerified,
-    verifiedAt: rn.verifiedAt
-  }
-  persist()
-  return ok(u.realname, '实名信息已登记')
-}
-
-/** 读取当日游玩时长 */
-function getPlayState(username) {
-  const u = userByName(String(username || '').trim())
-  const ps = u && u.playState
-  if (!ps || ps.date !== localDateKey()) return ok({ date: localDateKey(), minutes: 0 })
-  return ok({ date: ps.date, minutes: Number(ps.minutes) || 0 })
-}
-
-/** 累计游玩时长（秒） */
-function addPlayTime(username, seconds) {
-  const u = userByName(String(username || '').trim())
-  if (!u) return err('用户不存在')
-  u.playState = addPlayTimeToState(u.playState, seconds)
-  persist()
-  return ok(u.playState)
-}
-
-/** 登录门禁校验 */
-function identityGate(username) {
-  const u = userByName(String(username || '').trim())
-  if (!u) return err('用户不存在')
-  const rn = normalizeRealname(u.realname)
-  const gate = checkPlayGate(rn, u.playState)
-  return { code: gate.allowed ? 200 : 403, message: gate.reason || '校验通过', data: { allowed: gate.allowed, code: gate.code, realname: rn } }
 }
 
 // ============================================================
@@ -1658,7 +1649,7 @@ const AI_DIALOGS = [
   { id: 7, scene: '鱼饵', reply: '每次抛竿消耗 1 个鱼饵。豪华鱼饵 / 深海秘饵能显著提升稀有鱼概率，配合幸运四叶草更香' },
   { id: 8, scene: '存档', reply: '现在是离线模式，存档就在你自己的浏览器里（localStorage），换浏览器或清缓存会丢，注意备份账号密码哦' },
   { id: 9, scene: '协会', reply: '钓鱼协会每波一次发布 10 条任务（至少 1 条山海鱼、3 条神话鱼）；比赛要先在线报名，1 分钟匹配后跟 100 名玩家比 1 小时总重，真人不足由人机补齐。凡参赛保底 100 万金币，前三名 1 亿 / 5000 万 / 1000 万！单尾 1000 斤以上还有 1~9 星认证徽章' },
-  { id: 10, scene: '功法', reply: '功法阁有 8 部功法，用金币修炼提升境界，可加张力、收线、稀有率与收益。静心诀、卸力诀、四季钓经、潮汐真诀还能改善搏鱼手感，优先修这几部' },
+  { id: 10, scene: '功法', reply: '功法阁有 8 部功法，先花金币参悟，再靠钓鱼积累熟练度，熟练度满了花大量金币突破升境，境界越高加成越强。静心诀、卸力诀、四季钓经、潮汐真诀改善搏鱼手感，引灵诀、钓道真解提收益，优先升这几部' },
   { id: 11, scene: '图鉴', reply: '集齐同一品级的全部灵鱼即可达成「图鉴大成」，永久提升稀有率、鱼重、收益或张力，共 6 个大成项。多钓齐各品级鱼种，慢慢解锁全部加成' },
   { id: 12, scene: '灵契', reply: '钓到的灵鱼可以结契、升星并上阵出战，缔结羁绊后提供永久属性加成。多升星、搭好阵容，挂机钓鱼也享加成' },
   { id: 13, scene: '洞天', reply: '洞天福地里可用本命钓竿淬炼（稀有/鱼重/收益/张力）、扩建聚灵池提升灵气凝聚，还有悬赏手札每日任务。每天记得收灵气、做悬赏' },
@@ -1714,12 +1705,6 @@ export function localCall(method, url, body) {
       return register(b)
     case '/api/auth/login':
       return login(b)
-    case '/api/identity/realname':
-      return M === 'GET' ? getRealname(params.username) : saveRealname(b.username, b.data)
-    case '/api/identity/playtime':
-      return M === 'GET' ? getPlayState(params.username) : addPlayTime(b.username, b.seconds)
-    case '/api/identity/gate':
-      return identityGate(b.username)
     case '/api/game/me': {
       const u = userByName(params.username)
       if (!u) return err('仙门名录上没有此人')
@@ -1760,6 +1745,8 @@ export function localCall(method, url, body) {
       return skillCatalog()
     case '/api/game/cultivate':
       return cultivate(b.username, b.skillId)
+    case '/api/game/breakthrough':
+      return breakthrough(b.username, b.skillId)
     // ---- 洞天福地（灵池 / 悬赏 / 本命法宝）----
     case '/api/feature/state':
       return featureState(params.username)

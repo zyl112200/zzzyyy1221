@@ -40,6 +40,9 @@ public class GameProfile {
     /** 已修炼的钓鱼功法 id 列表（如 ["jingxin","xieli"]） */
     private List<String> skills;
 
+    /** 每部功法的境界与熟练度（{ id: { lv, prof } }，功法阁用） */
+    private java.util.Map<String, java.util.Map<String, Integer>> skillState;
+
     /** 钓道境界带来的钓鱼收益加成百分比（每级 +5%） */
     private Integer realmBonusPct;
 

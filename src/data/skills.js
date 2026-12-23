@@ -10,16 +10,23 @@
  *   · 无钩钓法 —— 姜太公「直钩钓天下」的典故
  *   · 钓道真解 —— 整合「钓形·钓气·钓心」三层次（钓友留步等作品设定）
  *
- * 境界体系：每部功法由 一重天 修炼至 99999 重天，每重天分
- *   入门 → 前期 → 中期 → 后期 → 巅峰 → 圆满 六个小境界，
- *   合计 99999 × 6 = 599994 级（SKILL_LEVEL_MAX）。
- *   前 54 级（一重天·入门 → 九重天·圆满）效果在 base 与 max 间线性成长；
- *   九重天圆满之后转为对数曲线缓慢成长，满级约为 2 × max - base，
- *   保证 99999 重天内效果永不溢出（减益类上限 < 100%）。
- *   提升小境界消耗金币；自某重天「圆满」突破至下一重天「入门」时，需额外消耗金币。
+ * 成长体系（熟练度 + 突破）：
+ *   · 每部功法由「一重天·入门」(lv=1) 逐小境界修炼至 99999 重天·圆满。
+ *   · 熟练度（prof）只能通过「成功钓起鱼」积累，其它任何途径都不增长；
+ *     鱼品级越高，熟练度增长越多，满 PROF_MAX 后封锁在满值，等待突破。
+ *   · 熟练度满后，可消耗「大量金币」突破到下一小境界（lv+1，熟练度清零）。
+ *     突破消耗随境界递增，越往后越是巨额资源；无钩钓法可降低突破消耗。
+ *   · 功法被动效果随境界提升：每部功法的 base 恰为旧版固定加成（一重天入门
+ *     与旧平衡完全一致），max 为九重天圆满的强度，其后按对数曲线缓增至约
+ *     2 × max - base，保证减益类上限 < 100%、永不溢出。
+ *
+ * 存档格式（向后兼容）：
+ *   user.skills 为逗号分隔的功法进度串，每段为 id:lv:prof，如
+ *   "jingxin:3:45,xieli:1:100"。旧版纯 id 串（如 "jingxin,xieli"）
+ *   解析为 lv=1、prof=0，无需迁移即可无缝升级。
  *
  * 前端用它渲染「功法阁」并据此计算被动加成；本地引擎(localEngine.js)
- * 用它校验消耗与生效逻辑；后端(GameService)用同名字段做同构（后端暂未同步境界体系）。
+ * 用它校验消耗与生效逻辑；后端(GameService)用同名字段做同构实现。
  */
 
 // ---------------- 境界常量 ----------------
@@ -32,15 +39,27 @@ export const SKILL_LEVEL_MAX = HEAVEN_MAX * SUB_PER_HEAVEN
 /** 九重天·圆满对应的等级（前 54 级为线性成长段） */
 export const LINEAR_LEVEL_MAX = 9 * SUB_PER_HEAVEN
 
+/** 熟练度上限：满值后方可花资源突破 */
+export const PROF_MAX = 100
+
+/** 钓起不同品级鱼时，每部已参悟功法获得的熟练度（仅此一途） */
+export const PROF_GAIN_BY_TIER = {
+  COMMON: 3,
+  RARE: 6,
+  LEGENDARY: 12,
+  MYTHIC: 22,
+  SHANHAI: 40
+}
+
 const HEAVEN_CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
 const round1 = (v) => Math.round(v * 10) / 10
 
 /**
  * 功法定义：
- *   cost  —— 定价基准（金币），每级消耗 = cost × (0.15 + 0.02 × (重天-1))
- *   base  —— 一重天·入门（1 级）时的效果强度
- *   max   —— 九重天·圆满（54 级）时的效果强度（其后按对数曲线缓增至约 2 × max - base）
+ *   cost  —— 参悟定价基准（金币）
+ *   base  —— 一重天·入门（1 级）的效果强度，与旧版固定加成一致
+ *   max   —— 九重天·圆满（54 级）的效果强度（其后按对数曲线缓增至约 2 × max - base）
  *   fmt   —— 效果展示文案（界面用），引擎按 skillId 自行解释数值语义
  */
 export const SKILLS = [
@@ -115,7 +134,7 @@ export const SKILLS = [
     name: '无钩钓法',
     icon: 'hook',
     cost: 60,
-    desc: '姜太公直钩钓天下，愿者上钩。钓道境界突破所需金币降低。',
+    desc: '姜太公直钩钓天下，愿者上钩。钓道境界与功法突破所需金币降低。',
     effect: '突破消耗降低',
     base: 15,
     max: 40,
@@ -126,15 +145,55 @@ export const SKILLS = [
     name: '钓道真解',
     icon: 'scroll',
     cost: 120,
-    desc: '钓形·钓气·钓心三合一，直指钓道本源。全属性提升（张力、收线、收益）。',
-    effect: '全属性提升',
+    desc: '钓形·钓气·钓心三合一，直指钓道本源。钓鱼收益额外提升。',
+    effect: '钓鱼收益提升',
     base: 8,
     max: 24,
-    fmt: (v) => `全属性 ±${round1(v)}%`
+    fmt: (v) => `钓鱼收益 +${round1(v)}%`
   }
 ]
 
 export const SKILL_MAP = new Map(SKILLS.map((s) => [s.id, s]))
+
+// ---------------- 存档编解码（兼容旧纯 id 串） ----------------
+
+/**
+ * 解析 user.skills 为功法进度表 { [id]: { lv, prof } }。
+ * 兼容 ① "id:lv:prof,..."（新） ② "id,id"（旧，视为 lv1/prof0） ③ 数组。
+ */
+export function parseSkillState(raw) {
+  const state = {}
+  if (!raw) return state
+  const parts = Array.isArray(raw) ? raw : String(raw).split(',')
+  for (const part of parts) {
+    if (!part) continue
+    const seg = String(part).trim().split(':')
+    const id = seg[0]
+    if (!id || !SKILL_MAP.has(id)) continue
+    let lv = Number(seg[1])
+    let prof = Number(seg[2])
+    if (!Number.isFinite(lv) || lv < 1) lv = 1
+    if (!Number.isFinite(prof) || prof < 0) prof = 0
+    state[id] = {
+      lv: Math.min(Math.floor(lv), SKILL_LEVEL_MAX),
+      prof: Math.min(Math.floor(prof), PROF_MAX)
+    }
+  }
+  return state
+}
+
+/** 序列化功法进度表为存档串 "id:lv:prof,..."（按 SKILLS 顺序稳定输出） */
+export function serializeSkillState(state) {
+  return SKILLS.filter((s) => state && state[s.id]).map((s) => {
+    const e = state[s.id]
+    return `${s.id}:${e.lv}:${e.prof}`
+  }).join(',')
+}
+
+/** 由存档串取出已参悟功法 id 列表（供列表展示 / 统计等沿用） */
+export function skillIdsOf(raw) {
+  return Object.keys(parseSkillState(raw))
+}
 
 // ---------------- 境界计算 ----------------
 
@@ -173,34 +232,53 @@ export function realmLabel(level) {
   return `${heavenText}重天·${sub}`
 }
 
-/**
- * 从 level 提升到 level+1 所需金币（level 传 0 表示首次修炼）。
- * 满级时返回 null。按重天计价：cost × (0.15 + 0.02 × (重天 - 1))，
- * 一重天每级约 0.15 × cost，随重天线性缓涨。
- */
-export function levelGoldCost(def, level) {
-  if (!def) return null
-  const lv = Number.isFinite(level) ? level : 0
-  if (lv >= SKILL_LEVEL_MAX) return null
-  const heaven = lv < 1 ? 1 : heavenOf(lv)
-  return Math.max(1, Math.round(def.cost * (0.15 + 0.02 * (heaven - 1))))
+/** 首次参悟某部功法的金币消耗（与旧版一致） */
+export function learnCost(def) {
+  return def ? def.cost : null
 }
 
 /**
- * 提升到 nextLevel 时若为「跨重天突破」（自某重天圆满迈入下一重天入门），
- * 返回需额外支付的金币：100 × (目标重天 - 1)，与钓道境界突破同价；
- * 非跨重天返回 0。
+ * 从当前 level 突破到 level+1 所需金币（熟练度须先满 PROF_MAX）。
+ * 需「大量资源」：以参悟价为基准，随境界快速递增。
+ * 满级返回 null。
  */
-export function heavenShellCost(nextLevel) {
-  if (nextLevel > 1 && nextLevel % SUB_PER_HEAVEN === 1) {
-    const heaven = Math.ceil(nextLevel / SUB_PER_HEAVEN)
-    return 100 * (heaven - 1)
-  }
-  return 0
+export function breakthroughCost(def, level, wugouDiscount = 1) {
+  if (!def) return null
+  const lv = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1
+  if (lv >= SKILL_LEVEL_MAX) return null
+  const raw = def.cost * (10 + 8 * (lv - 1)) * Math.pow(1.25, lv - 1)
+  return Math.max(1, Math.round(raw * wugouDiscount))
 }
 
 /** 效果文案：未修炼时展示一重天·入门的效果预览 */
 export function effectText(def, level) {
   if (!def) return ''
   return def.fmt(skillPower(def, level >= 1 ? level : 1))
+}
+
+/** 钓起指定品级鱼时，每部已参悟功法获得的熟练度（可叠加重量微补） */
+export function proficiencyGain(tier, weight = 0) {
+  const base = PROF_GAIN_BY_TIER[tier] || PROF_GAIN_BY_TIER.COMMON
+  const bonus = Math.min(10, Math.floor(Math.log10(Math.max(1, weight)) * 2))
+  return base + bonus
+}
+
+/**
+ * 由功法进度表计算全部被动加成（本地引擎 / 前端 HomeView / 后端同构的语义基准）。
+ * 未参悟的功法不贡献加成；已参悟功法按境界用 skillPower 计算。
+ */
+export function skillBonusOf(state) {
+  const val = (id) => (state && state[id] ? skillPower(SKILL_MAP.get(id), state[id].lv) : 0)
+  const has = (id) => !!(state && state[id])
+  return {
+    reelMul: has('xieli') ? 1 + val('xieli') / 100 : 1,
+    tensionMul: has('jingxin') ? 1 - val('jingxin') / 100 : 1,
+    waitMul: has('siji') ? 1 - val('siji') / 100 : 1,
+    biteAdd: has('chaoxi') ? Math.round(val('chaoxi')) : 0,
+    guanshuiBoost: has('guanshui') ? val('guanshui') : 1,
+    wugouDiscount: has('wugou') ? 1 - val('wugou') / 100 : 1,
+    yieldMul:
+      (has('yinling') ? 1 + val('yinling') / 100 : 1) *
+      (has('diaodao') ? 1 + val('diaodao') / 100 : 1)
+  }
 }

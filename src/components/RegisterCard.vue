@@ -40,7 +40,7 @@ async function onSubmit() {
     })
     if (res.code === 200) {
       setSession(res.data)
-      emit('toast', (res.message || '入道成功！') + ' 请前往「实名认证」完善仙籍')
+      emit('toast', res.message || '入道成功！')
       captchaInput.value = ''
       setTimeout(() => router.push('/home'), 1200)
     } else {

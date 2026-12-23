@@ -67,6 +67,10 @@ export const skillCatalogApi = () => request('/api/game/skills', {})
 export const cultivateApi = (username, skillId) =>
   request('/api/game/cultivate', { username, skillId })
 
+/** 功法突破：POST /api/game/breakthrough { username, skillId }（熟练度满后耗大量金币） */
+export const breakthroughApi = (username, skillId) =>
+  request('/api/game/breakthrough', { username, skillId })
+
 // ---------------- 洞天福地（灵池 / 悬赏 / 本命法宝） ----------------
 
 /** 洞天状态：GET /api/feature/state?username= —— 返回 { state, shells } */
