@@ -41,8 +41,8 @@ public class CastResult {
     /** 有效鱼线承重（斤） */
     private Integer lineStrength;
 
-    /** 当前最大可钓重量（斤） */
-    private Integer maxCatchWeight;
+    /** 当前最大可钓重量（斤）；-1 表示无上限 */
+    private Long maxCatchWeight;
 
     /** 根骨值 */
     private Integer strength;

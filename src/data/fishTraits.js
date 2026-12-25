@@ -99,7 +99,7 @@ const TIER_DEFAULT = {
 }
 
 // 具体鱼种性情映射：按鱼的生活习性 / 典故气质归类，未列出的鱼走品级兜底。
-// 覆盖图鉴 30 种常规鱼 + 常见地图专属鱼。
+// 覆盖图鉴 71 种常规鱼 + 10 种地图专属鱼。
 const FISH_TRAIT_MAP = {
   // 普通：小巧活跃、游速快 → 爆发型；伏击/带刺/毒性 → 沉稳或暴躁
   小丑鱼: 'BURST', 热带鱼: 'BURST', 沙丁鱼: 'BURST', 鲭鱼: 'BURST', 河豚: 'FIERCE',
@@ -115,7 +115,47 @@ const FISH_TRAIT_MAP = {
   // 地图专属：冰海巨影/寒域龙君耐力、血海猎手/冻电之鳗滑溜、祥瑞沉稳
   冰原王鲑: 'ENDURE', 玄冰巨鲲: 'ENDURE', 雪峰飞鲤: 'BURST', 幽冥龙王: 'FIERCE',
   九幽冥鲛: 'SLIPPERY', 蓬莱金鳌: 'ENDURE', 寒渊烛龙: 'FIERCE', 冰魄银鳗: 'SLIPPERY',
-  霜甲巨蟹: 'ENDURE', 极光锦鲤: 'STEADY'
+  霜甲巨蟹: 'ENDURE', 极光锦鲤: 'STEADY',
+  锦鲤: 'STEADY',
+  鲫鱼: 'STEADY',
+  鲈鱼: 'BURST',
+  草鱼: 'ENDURE',
+  鳜鱼: 'FIERCE',
+  鲢鱼: 'BURST',
+  鳊鱼: 'STEADY',
+  鲷鱼: 'BURST',
+  金枪鱼: 'BURST',
+  旗鱼: 'BURST',
+  剑鱼: 'FIERCE',
+  鳐鱼: 'SLIPPERY',
+  龙胆石斑: 'ENDURE',
+  大黄鱼: 'STEADY',
+  马鲛鱼: 'BURST',
+  鮟鱇鱼: 'SLIPPERY',
+  虎鲸: 'FIERCE',
+  大白鲨: 'FIERCE',
+  鲸鲨: 'ENDURE',
+  翻车鱼: 'STEADY',
+  皇带鱼: 'SLIPPERY',
+  蛟龙: 'FIERCE',
+  螭吻: 'ENDURE',
+  蒲牢: 'BURST',
+  青鸾: 'SLIPPERY',
+  毕方: 'FIERCE',
+  重明鸟: 'SLIPPERY',
+  夔牛: 'FIERCE',
+  夫诸: 'STEADY',
+  陆吾: 'ENDURE',
+  英招: 'SLIPPERY',
+  讙: 'BURST',
+  混沌: 'STEADY',
+  梼杌: 'FIERCE',
+  猰貐: 'FIERCE',
+  凿齿: 'FIERCE',
+  九婴: 'FIERCE',
+  修蛇: 'ENDURE',
+  大风: 'BURST',
+  计蒙: 'ENDURE'
 }
 
 /**

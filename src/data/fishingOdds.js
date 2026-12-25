@@ -150,7 +150,9 @@ export function calcFishingOdds(opts = {}) {
   } = opts
 
   const s = Math.max(1, Number(strength) || 100)
-  const cap = Math.max(1, Number(maxCatch) || 800)
+  // maxCatch < 0（-1）表示「无上限」：不截断重量、不排除任何品级
+  const unlimited = Number(maxCatch) < 0
+  const cap = unlimited ? Infinity : Math.max(1, Number(maxCatch) || 800)
 
   // 专属鱼现身率：地图基础 + 高级饵/幸运各 +5%（上限 100%）
   let exRate = Math.min(1, Math.max(0, Number(exBaseRate) || 0))
@@ -184,7 +186,8 @@ export function calcFishingOdds(opts = {}) {
 
   return {
     strength: s,
-    maxCatch: cap,
+    maxCatch: unlimited ? -1 : cap,
+    unlimited,
     rodPower: Number(rodPower) || 0,
     luck: !!luck,
     premium: !!premium,

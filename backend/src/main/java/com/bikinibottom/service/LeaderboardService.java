@@ -60,7 +60,7 @@ public class LeaderboardService {
         String t = type == null ? "" : type;
         switch (t) {
             case "wealth": metric = u -> Math.max(0, u.getShells() == null ? 0 : u.getShells()); label = "财富榜"; break;
-            case "weight": metric = u -> Math.max(0, u.getMaxCaughtWeight() == null ? 0 : u.getMaxCaughtWeight()); label = "巨物榜"; break;
+            case "weight": metric = u -> (int) Math.min(Integer.MAX_VALUE, Math.max(0L, u.getMaxCaughtWeight() == null ? 0L : u.getMaxCaughtWeight())); label = "巨物榜"; break;
             case "codex": metric = this::codexCount; label = "图鉴榜"; break;
             case "signin": metric = u -> Math.max(0, u.getSignTotal() == null ? 0 : u.getSignTotal()); label = "勤修榜"; break;
             case "achievement":

@@ -313,10 +313,10 @@ public class AssociationService {
         }
 
         // 3) 认证徽章：单独钓起一只 ≥ 门槛的灵鱼（持久化 user 表）
-        int maxW = u.getMaxCaughtWeight() == null ? 0 : u.getMaxCaughtWeight();
+        long maxW = u.getMaxCaughtWeight() == null ? 0L : u.getMaxCaughtWeight();
         boolean changed = false;
-        if ((long) weight > maxW) {
-            maxW = (int) weight;
+        if (weight > maxW) {
+            maxW = (long) weight;
             u.setMaxCaughtWeight(maxW);
             changed = true;
         }
@@ -473,7 +473,7 @@ public class AssociationService {
     private Map<String, Object> buildInfo(User u, long now) {
         Map<String, Object> data = new LinkedHashMap<>();
         int badge = u.getAssocBadge() == null ? 0 : u.getAssocBadge();
-        int maxW = u.getMaxCaughtWeight() == null ? 0 : u.getMaxCaughtWeight();
+        long maxW = u.getMaxCaughtWeight() == null ? 0L : u.getMaxCaughtWeight();
 
         // 任务列表（最新的在前）
         List<Map<String, Object>> taskList = new ArrayList<>();

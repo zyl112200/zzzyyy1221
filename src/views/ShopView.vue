@@ -36,6 +36,7 @@ function canQty(t) {
   return true
 }
 function fmtWeight(w) {
+  if (w < 0) return '无上限' // 哨兵 -1：可钓重量无上限
   if (!w) return '—'
   return w >= 10000 ? (w / 10000).toFixed(0) + ' 万斤' : w + ' 斤'
 }

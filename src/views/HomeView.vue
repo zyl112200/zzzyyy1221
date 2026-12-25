@@ -1110,6 +1110,7 @@ function tierClass(t) {
 }
 function fmtWeight(w) {
   if (w == null) return '-'
+  if (w < 0) return '无上限' // 哨兵 -1：深渊海神竿可钓重量无上限
   return w >= 10000 ? (w / 10000).toFixed(1) + ' 万斤' : w + ' 斤'
 }
 

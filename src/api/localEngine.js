@@ -237,21 +237,45 @@ const POOLS = {
     { name: '热带鱼', icon: '热带鱼', lore: '礁石间穿梭的小精灵。' },
     { name: '河豚', icon: '河豚', lore: '一生气就鼓成一颗刺球。' },
     { name: '沙丁鱼', icon: '沙丁鱼', lore: '成群结队地游过码头。' },
-    { name: '鲭鱼', icon: '鲭鱼', lore: '速度极快的洄游鱼。' }
+    { name: '鲭鱼', icon: '鲭鱼', lore: '速度极快的洄游鱼。' },
+    { name: '锦鲤', icon: '锦鲤', lore: '象征祥瑞的灵鱼，跃过龙门便化龙。' },
+    { name: '鲫鱼', icon: '鲫鱼', lore: '灵湖最常见的家常灵鱼，肉质细嫩。' },
+    { name: '鲈鱼', icon: '鲈鱼', lore: '秋江肥鲈，背鳍如刺，游速极快。' },
+    { name: '草鱼', icon: '草鱼', lore: '水草丰茂处悠游的大鱼，力道绵长。' },
+    { name: '鳜鱼', icon: '鳜鱼', lore: '桃花流水鳜鱼肥，背刺带毒。' },
+    { name: '鲢鱼', icon: '鲢鱼', lore: '头大性跃，常结群翻浪。' },
+    { name: '鳊鱼', icon: '鳊鱼', lore: '体扁如叶，银光流转。' },
+    { name: '鲷鱼', icon: '鲷鱼', lore: '绯红锦鳞，礁石间的绅士。' }
   ],
   RARE: [
     { name: '章鱼', icon: '章鱼', lore: '八条腕足力大无穷，吸盘能拽住礁石。' },
     { name: '鱿鱼', icon: '鱿鱼', lore: '深海中的敏捷猎手，喷墨而逃。' },
     { name: '帝王蟹', icon: '帝王蟹', lore: '甲壳厚如铠甲，钳力惊人。' },
     { name: '巨型石斑', icon: '巨型石斑', lore: '礁石缝里的伏击者，体重惊人。' },
-    { name: '电鳗', icon: '电鳗', lore: '一尾十万伏特，靠近就发麻。' }
+    { name: '电鳗', icon: '电鳗', lore: '一尾十万伏特，靠近就发麻。' },
+    { name: '金枪鱼', icon: '金枪鱼', lore: '大洋疾驰的银蓝箭客，游速冠绝。' },
+    { name: '旗鱼', icon: '旗鱼', lore: '高耸帆背、长吻如剑，破浪而来。' },
+    { name: '剑鱼', icon: '剑鱼', lore: '修长剑吻可劈开惊涛。' },
+    { name: '鳐鱼', icon: '鳐鱼', lore: '胸鳍如翼，贴着海底滑翔。' },
+    { name: '龙胆石斑', icon: '龙胆石斑', lore: '礁谷深处的巨石斑，力大沉稳。' },
+    { name: '大黄鱼', icon: '大黄鱼', lore: '金鳞耀目，鸣声如鼓。' },
+    { name: '马鲛鱼', icon: '马鲛鱼', lore: '洄游如箭，银光掠影。' },
+    { name: '鮟鱇鱼', icon: '鮟鱇鱼', lore: '深渊提灯者，额前悬一星幽光。' }
   ],
   LEGENDARY: [
     { name: '深海龙鱼', icon: '深海龙鱼', lore: '深渊尽头的一点幽光，传说是龙的幼崽。' },
     { name: '独角鲸', icon: '独角鲸', lore: '额前长角，传说能破开冰层。' },
     { name: '黄金海马', icon: '黄金海马', lore: '传闻渊主做梦都想收藏的稀世珍宝。' },
     { name: '大王乌贼', icon: '大王乌贼', lore: '能与巨鲸搏斗的深海巨兽。' },
-    { name: '幽灵鲨', icon: '幽灵鲨', lore: '只在月圆之夜浮出水面。' }
+    { name: '幽灵鲨', icon: '幽灵鲨', lore: '只在月圆之夜浮出水面。' },
+    { name: '虎鲸', icon: '虎鲸', lore: '黑白雷霆，结群纵横大洋。' },
+    { name: '大白鲨', icon: '大白鲨', lore: '血盆利齿，大洋霸主。' },
+    { name: '鲸鲨', icon: '鲸鲨', lore: '星斑巨躯，温顺如山。' },
+    { name: '翻车鱼', icon: '翻车鱼', lore: '圆盘巨身，随波逐浪。' },
+    { name: '皇带鱼', icon: '皇带鱼', lore: '银带飘逸、红冠如焰，龙宫使者。' },
+    { name: '蛟龙', icon: '蛟龙', lore: '《说文》：蛟，龙之属也，能兴云雨。' },
+    { name: '螭吻', icon: '螭吻', lore: '龙生九子之一，鱼龙之形，好吞喜望。' },
+    { name: '蒲牢', icon: '蒲牢', lore: '龙生九子之一，好鸣善吼，声震百里。' }
   ],
   MYTHIC: [
     { name: '鲲', icon: '鲲', lore: '《庄子·逍遥游》：北冥有鱼，其名为鲲，鲲之大，不知其几千里也。' },
@@ -259,7 +283,15 @@ const POOLS = {
     { name: '九尾狐', icon: '九尾狐', lore: '《山海经》：青丘之山，有兽焉，其状如狐而九尾。' },
     { name: '白泽', icon: '白泽', lore: '通晓万物之情的神兽，知天下鬼神之名。' },
     { name: '凤凰', icon: '凤凰', lore: '浴火重生的百鸟之王，见则天下安宁。' },
-    { name: '麒麟', icon: '麒麟', lore: '祥瑞之兽，踏云而行，不履生虫。' }
+    { name: '麒麟', icon: '麒麟', lore: '祥瑞之兽，踏云而行，不履生虫。' },
+    { name: '青鸾', icon: '青鸾', lore: '《山海经》：青鸾，瑞鸟，见则天下安宁。' },
+    { name: '毕方', icon: '毕方', lore: '《山海经》：毕方，状如鹤，一足，衔火。' },
+    { name: '重明鸟', icon: '重明鸟', lore: '《拾遗记》：双瞳神鸟，能辟邪魅。' },
+    { name: '夔牛', icon: '夔牛', lore: '《山海经》：夔，一足，出入水则必风雨，声如雷。' },
+    { name: '夫诸', icon: '夫诸', lore: '《山海经》：夫诸，状如白鹿而四角，见则大水。' },
+    { name: '陆吾', icon: '陆吾', lore: '《山海经》：陆吾，昆仑之丘神，虎身九尾人面。' },
+    { name: '英招', icon: '英招', lore: '《山海经》：英招，马身人面虎纹鸟翼，司平圃。' },
+    { name: '讙', icon: '讙', lore: '《山海经》：讙，状如狸，一目三尾，能御凶。' }
   ],
   SHANHAI: [
     { name: '鲲鹏', icon: '鲲鹏', lore: '《逍遥游》：化而为鸟，其名为鹏，其翼若垂天之云。' },
@@ -271,7 +303,15 @@ const POOLS = {
     { name: '巴蛇', icon: '巴蛇', lore: '《山海经》：巴蛇食象，三年而出其骨。' },
     { name: '陵鱼', icon: '陵鱼', lore: '《山海经》：人面鱼身，居于海中。' },
     { name: '帝江', icon: '帝江', lore: '《山海经》：状如黄囊，赤如丹火，六足四翼。' },
-    { name: '狰', icon: '狰', lore: '《山海经》：五尾一角，音如击石。' }
+    { name: '狰', icon: '狰', lore: '《山海经》：五尾一角，音如击石。' },
+    { name: '混沌', icon: '混沌', lore: '四凶之一，浑敦无窍，元气未分。' },
+    { name: '梼杌', icon: '梼杌', lore: '《神异经》：梼杌，人面虎身，四凶之一。' },
+    { name: '猰貐', icon: '猰貐', lore: '《山海经》：猰貐，状如貙虎，食人凶兽。' },
+    { name: '凿齿', icon: '凿齿', lore: '《山海经》：凿齿，兽首人身，齿如凿刃。' },
+    { name: '九婴', icon: '九婴', lore: '《淮南子》：九婴，水火之怪，九头九口。' },
+    { name: '修蛇', icon: '修蛇', lore: '《山海经》：修蛇，巴山巨蟒，吞象三年吐骨。' },
+    { name: '大风', icon: '大风', lore: '《淮南子》：大风，风伯，能致狂飙。' },
+    { name: '计蒙', icon: '计蒙', lore: '《山海经》：计蒙，龙首人身，出入必有飘风暴雨。' }
   ]
 }
 
@@ -384,6 +424,8 @@ function buildProfile(u) {
   const lineLine = equippedLine ? equippedLine.lineStrength || 0 : 0
   const rodMax = equippedRod ? equippedRod.maxCatchWeight || 0 : 0
   const lineMax = equippedLine ? equippedLine.maxCatchWeight || 0 : 0
+  // 任一装备 maxCatchWeight < 0（深渊海神竿 = -1）即视为「无上限」，优先于鱼线有限上限
+  const unlimitedCatch = rodMax < 0 || lineMax < 0
 
   return {
     username: u.username,
@@ -400,7 +442,7 @@ function buildProfile(u) {
     equippedRodPower: equippedRod ? equippedRod.power || 0 : 0,
     equippedLineName: equippedLine ? equippedLine.name : '无',
     lineStrength: Math.max(rodLine, lineLine),
-    maxCatchWeight: Math.max(rodMax, lineMax) || 800,
+    maxCatchWeight: unlimitedCatch ? -1 : (Math.max(rodMax, lineMax) || 800),
     totalBait,
     luckOwned,
     // 已解锁图鉴的鱼名列表（兼容数组与逗号分隔字符串两种存档格式）
@@ -480,7 +522,8 @@ function cast(username, baitId, mapId, blessing, bondFxRaw) {
   const premiumBait = bait.power > 0
   const rodPower = profile.equippedRodPower
   const luck = !!profile.luckOwned
-  const maxCatch = profile.maxCatchWeight || 800
+  const maxCatch = profile.maxCatchWeight == null ? 800 : profile.maxCatchWeight
+  const unlimited = maxCatch < 0 // -1 = 无上限（深渊海神竿），不再截断鱼重
   const lineStrength = profile.lineStrength || 300
   const power = powerOf(u)
 
@@ -535,7 +578,7 @@ function cast(username, baitId, mapId, blessing, bondFxRaw) {
     fish = EXCLUSIVE_FISH[rand(EXCLUSIVE_FISH.length)]
     const m = map.exMin + Math.random() * (map.exMax - map.exMin)
     weight = round1(power * m * weightMul)
-    if (weight > maxCatch) weight = maxCatch
+    if (!unlimited && weight > maxCatch) weight = maxCatch
     tier = tierByMul(weight / power)
   } else {
     // 普通鱼：重量围绕力量分布（正常约 = 力量）
@@ -547,7 +590,7 @@ function cast(username, baitId, mapId, blessing, bondFxRaw) {
     // 观水诀：把低倍数区间的鱼向上提，让稀有品级更易出现（与后端提权逻辑等效）
     if (guanshui && m < 1.5) m = Math.min(1.5, m * (1 + 0.35 * guanshuiMul))
     weight = round1(power * m * weightMul)
-    if (weight > maxCatch) weight = maxCatch
+    if (!unlimited && weight > maxCatch) weight = maxCatch
     tier = tierByMul(weight / power)
     const pool = POOLS[tier]
     fish = pool[rand(pool.length)]
@@ -1072,7 +1115,9 @@ export function adminLogin({ username, password }) {
   return {
     code: 200,
     message: '管理员登录成功',
-    data: { username: u.username, permission: u.permission, loginAt: Date.now() }
+    // 本地模式也签发一个会话 token：auto 模式下路由守卫要求会话带 token，
+    // 否则本地登录成功后会被 /admin/home 守卫反复踢回登录页，表现为「点击登录没反应」。
+    data: { username: u.username, permission: u.permission, token: 'local-admin-' + u.username, loginAt: Date.now() }
   }
 }
 
@@ -1765,7 +1810,12 @@ export function localCall(method, url, body) {
       return assocCompStart(b.username)
     case '/api/assoc/comp-state':
       return assocCompState(b.username)
-    // ---- 后台用户管理 ----
+    // ---- 后台鉴权与用户管理 ----
+    case '/api/admin/login':
+      if (M === 'POST') return adminLogin(b)
+      return err('不支持的请求方法：' + M + ' ' + path)
+    case '/api/admin/verify':
+      return ok({ username: 'local-admin' })
     case '/api/admin/users':
       if (M === 'GET') return listUsers(params)
       if (M === 'POST') return createUser(b)

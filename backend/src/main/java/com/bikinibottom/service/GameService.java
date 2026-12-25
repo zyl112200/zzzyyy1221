@@ -431,8 +431,10 @@ public class GameService {
 
         int rodLine = equippedRod == null || equippedRod.getLineStrength() == null ? 0 : equippedRod.getLineStrength();
         int lineLine = equippedLine == null || equippedLine.getLineStrength() == null ? 0 : equippedLine.getLineStrength();
-        int rodMax = equippedRod == null || equippedRod.getMaxCatchWeight() == null ? 0 : equippedRod.getMaxCatchWeight();
-        int lineMax = equippedLine == null || equippedLine.getMaxCatchWeight() == null ? 0 : equippedLine.getMaxCatchWeight();
+        long rodMax = equippedRod == null || equippedRod.getMaxCatchWeight() == null ? 0L : equippedRod.getMaxCatchWeight();
+        long lineMax = equippedLine == null || equippedLine.getMaxCatchWeight() == null ? 0L : equippedLine.getMaxCatchWeight();
+        // 任一装备 maxCatchWeight < 0（深渊海神竿 = -1）即视为「无上限」，优先于鱼线有限上限
+        boolean unlimitedCatch = rodMax < 0 || lineMax < 0;
 
         p.setEquippedRodId(equippedRod != null && equippedRod.getId() != null
                 ? equippedRod.getId().intValue() : null);
@@ -440,7 +442,7 @@ public class GameService {
         p.setEquippedRodPower(equippedRod != null && equippedRod.getPower() != null ? equippedRod.getPower() : 0);
         p.setEquippedLineName(equippedLine != null ? equippedLine.getName() : "无");
         p.setLineStrength(Math.max(rodLine, lineLine));
-        p.setMaxCatchWeight(Math.max(rodMax, lineMax) == 0 ? 800 : Math.max(rodMax, lineMax));
+        p.setMaxCatchWeight(unlimitedCatch ? -1L : (Math.max(rodMax, lineMax) == 0 ? 800L : Math.max(rodMax, lineMax)));
         p.setTotalBait(totalBait);
         p.setLuckOwned(luckOwned);
         p.setCurrentMap(u.getCurrentMap() == null ? GameMaps.DEFAULT_MAP : u.getCurrentMap());
@@ -651,7 +653,8 @@ public class GameService {
         boolean premiumBait = usedBait != null && usedBait.getPower() != null && usedBait.getPower() > 0;
         int rodPower = profile.getEquippedRodPower();
         boolean luck = Boolean.TRUE.equals(profile.getLuckOwned());
-        int maxCatch = profile.getMaxCatchWeight() == null ? 800 : profile.getMaxCatchWeight();
+        long maxCatch = profile.getMaxCatchWeight() == null ? 800L : profile.getMaxCatchWeight();
+        boolean unlimited = maxCatch < 0; // -1 = 无上限（深渊海神竿），不再截断鱼重
         int lineStrength = profile.getLineStrength() == null ? 300 : profile.getLineStrength();
         // 总力量（基础 × (1+修为%)）参与全部计算：鱼重、品级、断线判定都以它为准
         int strength = profile.getPower() == null ? 10 : profile.getPower();
@@ -713,36 +716,51 @@ public class GameService {
             double exMax = ((Number) map.get("exMax")).doubleValue();
             double mul = exMin + random.nextDouble() * (exMax - exMin);
             weight = Math.round(strength * mul * weightMul * 10) / 10.0;
-            if (weight > maxCatch) {
+            if (!unlimited && weight > maxCatch) {
                 weight = maxCatch;
             }
             tier = tierByMul(weight / Math.max(1, strength));
             def = new FishDef(exFish.get("name"), exFish.get("icon"), exFish.get("lore"));
+        } else if (unlimited) {
+            // 无上限模式（深渊海神竿）：与前端 localEngine 同构，重量由总力量 × 倍数决定，
+            // 不受 TIERS.maxW 封顶；品级按「重量/力量倍数」分段，力量涨上去即可钓任意重。
+            double m;
+            double r = random.nextDouble();
+            if (r < 0.55) m = 0.4 + random.nextDouble() * 0.6;
+            else if (r < 0.85) m = 1.0 + random.nextDouble() * 0.5;
+            else m = 1.5 + random.nextDouble() * 2.5;
+            // 观水诀：抬升低倍数区间，使稀有品级更易出现（与前端同构）
+            if (sBonus[4] > 1.0 && m < 1.5) {
+                m = Math.min(1.5, m * (1 + 0.35 * (sBonus[4] - 1.0) / 0.6));
+            }
+            weight = Math.round(strength * m * weightMul * 10) / 10.0;
+            tier = tierByMul(weight / Math.max(1, strength));
         } else {
             // 普通鱼：按品级权重抽取（观水诀提升稀有及以上权重）
-            tier = pickTier(maxCatch, rodPower, luck, premiumBait, sBonus[4]);
-            weight = sampleWeight(tier, maxCatch) * weightMul;
+            tier = pickTier((int) maxCatch, rodPower, luck, premiumBait, sBonus[4]);
+            weight = sampleWeight(tier, (int) maxCatch) * weightMul;
             if (weight > maxCatch) {
                 weight = maxCatch;
             }
         }
         TierDef td = TIERS.get(tier);
         // 货币统一为金币：原「金币口径奖励」与原「金石口径奖励」合并成一份金币
-        int rewardGold = (int) Math.max(1, Math.round(td.goldMul() * Math.pow(weight, 0.45)));
-        int rewardShells = (int) Math.round(td.shellMul() * (10 + 3 * Math.pow(weight, 0.75))) + rewardGold;
+        // 无上限模式下鱼重可极大，金币奖励统一钳制到 int 上限，防止溢出变负
+        int rewardGold = safeInt(Math.max(1, td.goldMul() * Math.pow(weight, 0.45)));
+        int rewardShells = safeInt(td.shellMul() * (10 + 3 * Math.pow(weight, 0.75)) + rewardGold);
         // 天时 / 奇遇 / 本命法宝收益倍率 + 奇遇额外金币（与前端同构）
-        rewardShells = (int) Math.round(rewardShells * yieldMul) + FortuneUtil.bonusShells(fortune);
+        rewardShells = safeInt(rewardShells * yieldMul + FortuneUtil.bonusShells(fortune));
 
         // 钓道境界加成：境界越高，钓到的金币越多（每重天 +5%）
         int realmLvl = realmOf(u);
         if (realmLvl > 1) {
             double realmMul = 1 + (realmLvl - 1) * REALM_BONUS_PER_LEVEL / 100.0;
-            rewardShells = (int) Math.round(rewardShells * realmMul);
+            rewardShells = safeInt(rewardShells * realmMul);
             rewardGold = 0; // 兼容字段：金石已取消
         }
 
         // 钓鱼功法：引灵诀 / 钓道真解，按境界动态加成（可叠加）
-        rewardShells = (int) Math.round(rewardShells * sBonus[6]);
+        rewardShells = safeInt(rewardShells * sBonus[6]);
         rewardGold = 0; // 兼容字段：金石已取消
 
         double powerScore = 1500 + strength * 600.0 + rodPower * 2500.0;
@@ -750,7 +768,9 @@ public class GameService {
         double breakRisk = weight <= lineStrength
                 ? 0.01 + 0.05 * weight / Math.max(1, lineStrength)
                 : Math.min(0.95, 0.10 + 0.65 * (weight - lineStrength) / Math.max(1, lineStrength));
-        double berserkChance = Math.min(0.95, td.berserkBase() + Math.min(1.0, weight / Math.max(1, maxCatch)) * 0.15);
+        // 暴走概率按「重量/力量倍数」归一化：无上限时 maxCatch=-1 不能作分母
+        double berserkNorm = unlimited ? Math.max(1, strength) * 4.0 : Math.max(1, maxCatch);
+        double berserkChance = Math.min(0.95, td.berserkBase() + Math.min(1.0, weight / berserkNorm) * 0.15);
 
         if (def == null) {
             def = pickFish(tier);
@@ -1303,21 +1323,45 @@ public class GameService {
                 new FishDef("热带鱼", "🐟", "礁石间穿梭的小精灵。"),
                 new FishDef("河豚", "🐡", "一生气就鼓成一颗刺球。"),
                 new FishDef("沙丁鱼", "🐟", "成群结队地游过码头。"),
-                new FishDef("鲭鱼", "🐟", "速度极快的洄游鱼。")
+                new FishDef("鲭鱼", "🐟", "速度极快的洄游鱼。"),
+                new FishDef("锦鲤", "🐟", "象征祥瑞的灵鱼，跃过龙门便化龙。"),
+                new FishDef("鲫鱼", "🐟", "灵湖最常见的家常灵鱼，肉质细嫩。"),
+                new FishDef("鲈鱼", "🐟", "秋江肥鲈，背鳍如刺，游速极快。"),
+                new FishDef("草鱼", "🐟", "水草丰茂处悠游的大鱼，力道绵长。"),
+                new FishDef("鳜鱼", "🐟", "桃花流水鳜鱼肥，背刺带毒。"),
+                new FishDef("鲢鱼", "🐟", "头大性跃，常结群翻浪。"),
+                new FishDef("鳊鱼", "🐟", "体扁如叶，银光流转。"),
+                new FishDef("鲷鱼", "🐟", "绯红锦鳞，礁石间的绅士。")
         ));
         POOLS.put("RARE", List.of(
                 new FishDef("章鱼", "🐙", "八条腕足力大无穷，吸盘能拽住礁石。"),
                 new FishDef("鱿鱼", "🦑", "深海中的敏捷猎手，喷墨而逃。"),
                 new FishDef("帝王蟹", "🦀", "甲壳厚如铠甲，钳力惊人。"),
                 new FishDef("巨型石斑", "🐟", "礁石缝里的伏击者，体重惊人。"),
-                new FishDef("电鳗", "⚡", "一尾十万伏特，靠近就发麻。")
+                new FishDef("电鳗", "⚡", "一尾十万伏特，靠近就发麻。"),
+                new FishDef("金枪鱼", "🐟", "大洋疾驰的银蓝箭客，游速冠绝。"),
+                new FishDef("旗鱼", "🐟", "高耸帆背、长吻如剑，破浪而来。"),
+                new FishDef("剑鱼", "🐟", "修长剑吻可劈开惊涛。"),
+                new FishDef("鳐鱼", "🐟", "胸鳍如翼，贴着海底滑翔。"),
+                new FishDef("龙胆石斑", "🐟", "礁谷深处的巨石斑，力大沉稳。"),
+                new FishDef("大黄鱼", "🐟", "金鳞耀目，鸣声如鼓。"),
+                new FishDef("马鲛鱼", "🐟", "洄游如箭，银光掠影。"),
+                new FishDef("鮟鱇鱼", "🐟", "深渊提灯者，额前悬一星幽光。")
         ));
         POOLS.put("LEGENDARY", List.of(
                 new FishDef("深海龙鱼", "🐉", "深渊尽头的一点幽光，传说是龙的幼崽。"),
                 new FishDef("独角鲸", "🐋", "额前长角，传说能破开冰层。"),
                 new FishDef("黄金海马", "👑", "传闻渊主做梦都想收藏的稀世珍宝。"),
                 new FishDef("大王乌贼", "🦑", "能与巨鲸搏斗的深海巨兽。"),
-                new FishDef("幽灵鲨", "🦈", "只在月圆之夜浮出水面。")
+                new FishDef("幽灵鲨", "🦈", "只在月圆之夜浮出水面。"),
+                new FishDef("虎鲸", "🐋", "黑白雷霆，结群纵横大洋。"),
+                new FishDef("大白鲨", "🦈", "血盆利齿，大洋霸主。"),
+                new FishDef("鲸鲨", "🐋", "星斑巨躯，温顺如山。"),
+                new FishDef("翻车鱼", "🐟", "圆盘巨身，随波逐浪。"),
+                new FishDef("皇带鱼", "🐉", "银带飘逸、红冠如焰，龙宫使者。"),
+                new FishDef("蛟龙", "🐉", "《说文》：蛟，龙之属也，能兴云雨。"),
+                new FishDef("螭吻", "🐉", "龙生九子之一，鱼龙之形，好吞喜望。"),
+                new FishDef("蒲牢", "🐉", "龙生九子之一，好鸣善吼，声震百里。")
         ));
         POOLS.put("MYTHIC", List.of(
                 new FishDef("鲲", "🐋", "《庄子·逍遥游》：北冥有鱼，其名为鲲，鲲之大，不知其几千里也。"),
@@ -1325,7 +1369,15 @@ public class GameService {
                 new FishDef("九尾狐", "🦊", "《山海经》：青丘之山，有兽焉，其状如狐而九尾。"),
                 new FishDef("白泽", "🦄", "通晓万物之情的神兽，知天下鬼神之名。"),
                 new FishDef("凤凰", "🔥", "浴火重生的百鸟之王，见则天下安宁。"),
-                new FishDef("麒麟", "🦌", "祥瑞之兽，踏云而行，不履生虫。")
+                new FishDef("麒麟", "🦌", "祥瑞之兽，踏云而行，不履生虫。"),
+                new FishDef("青鸾", "🦅", "《山海经》：青鸾，瑞鸟，见则天下安宁。"),
+                new FishDef("毕方", "🔥", "《山海经》：毕方，状如鹤，一足，衔火。"),
+                new FishDef("重明鸟", "🦅", "《拾遗记》：双瞳神鸟，能辟邪魅。"),
+                new FishDef("夔牛", "🐂", "《山海经》：夔，一足，出入水则必风雨，声如雷。"),
+                new FishDef("夫诸", "🦌", "《山海经》：夫诸，状如白鹿而四角，见则大水。"),
+                new FishDef("陆吾", "🐯", "《山海经》：陆吾，昆仑之丘神，虎身九尾人面。"),
+                new FishDef("英招", "🐎", "《山海经》：英招，马身人面虎纹鸟翼，司平圃。"),
+                new FishDef("讙", "🦊", "《山海经》：讙，状如狸，一目三尾，能御凶。")
         ));
         POOLS.put("SHANHAI", List.of(
                 new FishDef("鲲鹏", "🦅", "《逍遥游》：化而为鸟，其名为鹏，其翼若垂天之云。"),
@@ -1337,7 +1389,15 @@ public class GameService {
                 new FishDef("巴蛇", "🐍", "《山海经》：巴蛇食象，三年而出其骨。"),
                 new FishDef("陵鱼", "🧜", "《山海经》：人面鱼身，居于海中。"),
                 new FishDef("帝江", "🦋", "《山海经》：状如黄囊，赤如丹火，六足四翼。"),
-                new FishDef("狰", "🐆", "《山海经》：五尾一角，音如击石。")
+                new FishDef("狰", "🐆", "《山海经》：五尾一角，音如击石。"),
+                new FishDef("混沌", "🌀", "四凶之一，浑敦无窍，元气未分。"),
+                new FishDef("梼杌", "🐯", "《神异经》：梼杌，人面虎身，四凶之一。"),
+                new FishDef("猰貐", "🐲", "《山海经》：猰貐，状如貙虎，食人凶兽。"),
+                new FishDef("凿齿", "🦷", "《山海经》：凿齿，兽首人身，齿如凿刃。"),
+                new FishDef("九婴", "🐍", "《淮南子》：九婴，水火之怪，九头九口。"),
+                new FishDef("修蛇", "🐍", "《山海经》：修蛇，巴山巨蟒，吞象三年吐骨。"),
+                new FishDef("大风", "🦅", "《淮南子》：大风，风伯，能致狂飙。"),
+                new FishDef("计蒙", "🌊", "《山海经》：计蒙，龙首人身，出入必有飘风暴雨。")
         ));
     }
 
@@ -1414,6 +1474,12 @@ public class GameService {
 
     private static double round2(double v) {
         return Math.round(v * 100) / 100.0;
+    }
+
+    /** double → int 安全钳制：无上限模式下鱼重可极大，金币奖励避免溢出变负 */
+    private static int safeInt(double v) {
+        if (!Double.isFinite(v) || v >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        return (int) Math.max(0, Math.round(v));
     }
 
     // ===== 待结算遭遇 =====

@@ -34,6 +34,7 @@ const baits = computed(() => profile.value.inventory.filter((i) => i.type === 'B
 const luck = computed(() => profile.value.inventory.filter((i) => i.type === 'LUCK'))
 
 function fmtWeight(w) {
+  if (w < 0) return '无上限' // 哨兵 -1：可钓重量无上限
   if (!w) return '—'
   return w >= 10000 ? (w / 10000).toFixed(1) + ' 万斤' : w + ' 斤'
 }

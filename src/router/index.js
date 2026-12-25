@@ -22,12 +22,12 @@ import AdminDashboardView from '../views/AdminDashboardView.vue'
 import AdminUsersView from '../views/AdminUsersView.vue'
 import { getSession } from '../store/session'
 import { getAdminSession } from '../admin/store'
-import { getApiMode } from '../api/http'
+import { isLocalMode } from '../api/http'
 
 /** 后台会话是否有效：本地模式有会话即可；在线/自动模式需带 token（后端拦截器校验） */
 function validAdminSession(s) {
   if (!s) return false
-  return getApiMode() === 'local' || !!s.token
+  return isLocalMode() || !!s.token
 }
 
 const router = createRouter({

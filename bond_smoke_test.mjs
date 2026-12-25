@@ -23,8 +23,8 @@ function t(name, fn) {
 
 console.log('== 灵契数据层测试 ==')
 
-t('鱼种目录完整（41 种）且品级映射齐全', () => {
-  assert.equal(BOND_CATALOG.length, 41)
+t('鱼种目录完整（81 种）且品级映射齐全', () => {
+  assert.equal(BOND_CATALOG.length, 81)
   for (const f of BOND_CATALOG) {
     assert.equal(FISH_TIER.get(f.name), f.tier, f.name + ' 品级映射')
   }
@@ -121,8 +121,8 @@ t('出战加成仅统计上阵灵契', () => {
   assert.equal(fx.coinMul, onlyKun.coinMul, '仅鲲生效')
 })
 
-t('图鉴大成：集齐普通 5 种', () => {
-  const commons = ['小丑鱼', '热带鱼', '河豚', '沙丁鱼', '鲭鱼']
+t('图鉴大成：集齐全部普通灵鱼', () => {
+  const commons = BOND_CATALOG.filter((f) => f.tier === 'COMMON').map((f) => f.name)
   assert.equal(masteredCodex(commons).length, 1)
   assert.ok(codexMasteryFx(commons).coinMul > 1)
   assert.equal(masteredCodex(['小丑鱼']).length, 0)

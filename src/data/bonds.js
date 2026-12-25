@@ -31,13 +31,13 @@ export const BOND_TIERS = {
 }
 export const TIER_ORDER = ['COMMON', 'RARE', 'LEGENDARY', 'MYTHIC', 'SHANHAI', 'EXCLUSIVE']
 
-/** Node 安全的内联鱼种目录（名称 → 品级），与 localEngine.POOLS / 图鉴 40 种完全一致 */
+/** Node 安全的内联鱼种目录（名称 → 品级），与 localEngine.POOLS / 图鉴 81 种完全一致 */
 const FISH_BY_TIER = {
-  COMMON: ['小丑鱼', '热带鱼', '河豚', '沙丁鱼', '鲭鱼'],
-  RARE: ['章鱼', '鱿鱼', '帝王蟹', '巨型石斑', '电鳗'],
-  LEGENDARY: ['深海龙鱼', '独角鲸', '黄金海马', '大王乌贼', '幽灵鲨'],
-  MYTHIC: ['鲲', '烛龙', '九尾狐', '白泽', '凤凰', '麒麟'],
-  SHANHAI: ['鲲鹏', '饕餮', '穷奇', '相柳', '玄武', '应龙', '巴蛇', '陵鱼', '帝江', '狰'],
+  COMMON: ['小丑鱼', '热带鱼', '河豚', '沙丁鱼', '鲭鱼', '锦鲤', '鲫鱼', '鲈鱼', '草鱼', '鳜鱼', '鲢鱼', '鳊鱼', '鲷鱼'],
+  RARE: ['章鱼', '鱿鱼', '帝王蟹', '巨型石斑', '电鳗', '金枪鱼', '旗鱼', '剑鱼', '鳐鱼', '龙胆石斑', '大黄鱼', '马鲛鱼', '鮟鱇鱼'],
+  LEGENDARY: ['深海龙鱼', '独角鲸', '黄金海马', '大王乌贼', '幽灵鲨', '虎鲸', '大白鲨', '鲸鲨', '翻车鱼', '皇带鱼', '蛟龙', '螭吻', '蒲牢'],
+  MYTHIC: ['鲲', '烛龙', '九尾狐', '白泽', '凤凰', '麒麟', '青鸾', '毕方', '重明鸟', '夔牛', '夫诸', '陆吾', '英招', '讙'],
+  SHANHAI: ['鲲鹏', '饕餮', '穷奇', '相柳', '玄武', '应龙', '巴蛇', '陵鱼', '帝江', '狰', '混沌', '梼杌', '猰貐', '凿齿', '九婴', '修蛇', '大风', '计蒙'],
   EXCLUSIVE: ['冰原王鲑', '玄冰巨鲲', '雪峰飞鲤', '幽冥龙王', '九幽冥鲛', '蓬莱金鳌', '寒渊烛龙', '冰魄银鳗', '霜甲巨蟹', '极光锦鲤']
 }
 
@@ -60,11 +60,11 @@ export const BOND_CATALOG = TIER_ORDER.flatMap((tier) =>
  * mergeFx 会按此语义合并，切勿写成 0.02 的倍率（那会让收益暴跌到 2%）。
  */
 export const CODEX_MASTERY = [
-  { id: 'm_common', name: '凡鳞大成', desc: '集齐全部 5 种普通灵鱼', tier: 'COMMON', need: 5, bonus: { rareBoost: 0.004, weightMul: 1.01, coinMul: 1.02, tensionMul: 1 } },
-  { id: 'm_rare', name: '灵族大成', desc: '集齐全部 5 种稀有灵鱼', tier: 'RARE', need: 5, bonus: { rareBoost: 0.006, weightMul: 1.02, coinMul: 1.04, tensionMul: 1 } },
-  { id: 'm_legend', name: '传说大成', desc: '集齐全部 5 种传说灵鱼', tier: 'LEGENDARY', need: 5, bonus: { rareBoost: 0.01, weightMul: 1.03, coinMul: 1.06, tensionMul: 0.99 } },
-  { id: 'm_mythic', name: '仙灵大成', desc: '集齐全部 6 种神话灵鱼', tier: 'MYTHIC', need: 6, bonus: { rareBoost: 0.015, weightMul: 1.05, coinMul: 1.10, tensionMul: 0.98 } },
-  { id: 'm_shanhai', name: '山海大成', desc: '集齐全部 10 种山海异兽', tier: 'SHANHAI', need: 10, bonus: { rareBoost: 0.025, weightMul: 1.08, coinMul: 1.18, tensionMul: 0.97 } },
+  { id: 'm_common', name: '凡鳞大成', desc: '集齐全部 13 种普通灵鱼', tier: 'COMMON', need: 13, bonus: { rareBoost: 0.004, weightMul: 1.01, coinMul: 1.02, tensionMul: 1 } },
+  { id: 'm_rare', name: '灵族大成', desc: '集齐全部 13 种稀有灵鱼', tier: 'RARE', need: 13, bonus: { rareBoost: 0.006, weightMul: 1.02, coinMul: 1.04, tensionMul: 1 } },
+  { id: 'm_legend', name: '传说大成', desc: '集齐全部 13 种传说灵鱼', tier: 'LEGENDARY', need: 13, bonus: { rareBoost: 0.01, weightMul: 1.03, coinMul: 1.06, tensionMul: 0.99 } },
+  { id: 'm_mythic', name: '仙灵大成', desc: '集齐全部 14 种神话灵鱼', tier: 'MYTHIC', need: 14, bonus: { rareBoost: 0.015, weightMul: 1.05, coinMul: 1.10, tensionMul: 0.98 } },
+  { id: 'm_shanhai', name: '山海大成', desc: '集齐全部 18 种山海异兽', tier: 'SHANHAI', need: 18, bonus: { rareBoost: 0.025, weightMul: 1.08, coinMul: 1.18, tensionMul: 0.97 } },
   { id: 'm_exclusive', name: '八荒行旅', desc: '集齐全部 10 种地图专属鱼', tier: 'EXCLUSIVE', need: 10, bonus: { rareBoost: 0.02, weightMul: 1.06, coinMul: 1.12, tensionMul: 0.98 } }
 ]
 

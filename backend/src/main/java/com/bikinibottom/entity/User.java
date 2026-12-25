@@ -54,8 +54,8 @@ public class User {
      */
     private Integer permission = 1;
 
-    /** 历史最重单尾钓获（斤），钓鱼协会认证徽章的评定依据 */
-    private Integer maxCaughtWeight = 0;
+    /** 历史最重单尾钓获（斤），钓鱼协会认证徽章的评定依据（无上限，BIGINT） */
+    private Long maxCaughtWeight = 0L;
 
     /** 钓鱼协会认证徽章星级（0 = 未认证，1~9 星；单尾 ≥ 对应门槛即授予） */
     private Integer assocBadge = 0;

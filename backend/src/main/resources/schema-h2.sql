@@ -17,7 +17,7 @@ CREATE TABLE user (
   power_realm INT          NOT NULL DEFAULT 1,
   permission  INT          NOT NULL DEFAULT 1,
   skills      VARCHAR(255),
-  max_caught_weight INT    NOT NULL DEFAULT 0,   -- 历史最重单尾钓获（斤），协会徽章依据
+  max_caught_weight BIGINT NOT NULL DEFAULT 0,   -- 历史最重单尾钓获（斤），协会徽章依据，无上限
   assoc_badge INT          NOT NULL DEFAULT 0,   -- 钓鱼协会认证徽章星级（0~9）
   current_map VARCHAR(30)  NOT NULL DEFAULT 'linghu', -- 当前所在钓场地图 id（对应前端 maps.js）
   codex        CLOB,                                    -- 已解锁图鉴鱼名，逗号分隔
@@ -38,7 +38,7 @@ CREATE TABLE item (
   price       INT          NOT NULL,   -- 售价（金币）
   power       INT          NOT NULL DEFAULT 0, -- 钓力/幸运加成
   line_strength     INT    NOT NULL DEFAULT 0, -- 鱼线承重（斤）
-  max_catch_weight  INT    NOT NULL DEFAULT 0, -- 最大可钓重量（斤）
+  max_catch_weight  BIGINT NOT NULL DEFAULT 0, -- 最大可钓重量（斤），-1 表示无上限
   icon        VARCHAR(10),             -- 展示用 emoji
   description VARCHAR(200),
   sort        INT          NOT NULL DEFAULT 0

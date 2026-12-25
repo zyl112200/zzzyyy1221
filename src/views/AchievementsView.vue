@@ -68,7 +68,7 @@ const achievements = computed(() => {
   const defs = [
     { id: 'c1', name: '初窥门径', icon: 'hook', desc: '钓起第一条灵鱼', cur: num(p.stats && p.stats.landed) || (codexCount > 0 ? 1 : 0), need: 1 },
     { id: 'c2', name: '博闻强识', icon: 'book', desc: '图鉴收录 10 种灵鱼', cur: codexCount, need: 10 },
-    { id: 'c3', name: '水族大家', icon: 'scroll', desc: '图鉴收录 40 种灵鱼', cur: codexCount, need: 40 },
+    { id: 'c3', name: '水族大家', icon: 'scroll', desc: '图鉴收录 81 种灵鱼', cur: codexCount, need: 81 },
     { id: 'w1', name: '百斤巨物', icon: 'power', desc: '钓起单尾 100 斤', cur: maxWeight, need: 100 },
     { id: 'w2', name: '千斤龙王', icon: 'hook', desc: '钓起单尾 1 万斤', cur: maxWeight, need: 10000 },
     { id: 'w3', name: '山海传说', icon: 'star', desc: '钓起单尾 100 万斤', cur: maxWeight, need: 1000000 },

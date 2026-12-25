@@ -1,24 +1,26 @@
 -- ============================================================
 -- 示例数据（H2 内存库）
--- 密码均为 BCrypt 加密后的 123456
+-- 密码均为 BCrypt 加密后的 123456（admin 为 admin123）
+-- admin    ：后台管理员（permission=0，密码 admin123）
 -- spongebob：体验号，预置 20.02 万金币，买得起「螺纹钢航母阻拦索」「深渊海神竿」直接玩巨物
 -- patrick  ：纯新号，金币 50，用于验证从零成长曲线
 -- ============================================================
 
-INSERT INTO user (username, email, password, shells, strength, cultivation, gold_stones) VALUES
-  ('spongebob', 'spongebob@bikini.bottom', '$2a$10$6abzJLWM0DkWMUz/U0jTLeJgDVZvWlyNv9zeGx0vqMEh6RhEaIndC', 200200, 10, 0, 0),
-  ('patrick',   'patrick@bikini.bottom',   '$2a$10$dKiaOy1ff6HO3SvKQnAlUOVK8nmrcLhYAxdzVM02MYvDL6wXAjoTy', 50, 10, 0, 0);
+INSERT INTO user (username, email, password, shells, strength, cultivation, gold_stones, permission) VALUES
+  ('spongebob', 'spongebob@bikini.bottom', '$2a$10$6abzJLWM0DkWMUz/U0jTLeJgDVZvWlyNv9zeGx0vqMEh6RhEaIndC', 200200, 10, 0, 0, 1),
+  ('patrick',   'patrick@bikini.bottom',   '$2a$10$dKiaOy1ff6HO3SvKQnAlUOVK8nmrcLhYAxdzVM02MYvDL6wXAjoTy', 50, 10, 0, 0, 1),
+  ('admin',     'admin@bikini.bottom',     '$2a$10$q6HqKEmIivgt8nQkx2hOOORGYsOynu23W2utrsqcO87.cMu2JF5j2', 0, 10, 0, 0, 0);
 
 -- 商店商品目录（id 固定，便于逻辑引用）
 -- line_strength = 鱼线承重(斤)：鱼超过该重量极易挣断鱼线
--- max_catch_weight = 最大可钓重量(斤)：装备后能遇到的最大鱼
+-- max_catch_weight = 最大可钓重量(斤)：装备后能遇到的最大鱼；-1 表示无上限
 INSERT INTO item (id, name, type, price, power, icon, description, sort, line_strength, max_catch_weight) VALUES
   (1,  '初级钓竿',       'ROD',  0,     1, '🎣', '仙门标配，承重 300 斤，能钓到常见灵鱼', 10, 300,     800),
   (2,  '银质钓竿',       'ROD',  200,   2, '🎣', '钓力提升，承重 2000 斤，稀有鱼更易上钩',   20, 2000,    5000),
   (3,  '黄金钓竿',       'ROD',  800,   3, '🎣', '闪闪发光，承重 2 万斤，传说鱼也拦不住',     30, 20000,   50000),
   (4,  '钻石钓竿',       'ROD',  3000,  4, '🎣', '深海霸主专用，承重 20 万斤',               40, 200000,  400000),
   (8,  '精钢巨物竿',     'ROD',  12000, 6, '🔱', '专为巨物而生，承重 80 万斤',               45, 800000,  1200000),
-  (11, '深渊海神竿',     'ROD',  80000, 9, '🌊', '海神遗物，承重 300 万斤，可钓五百万斤',     48, 3000000, 5000000),
+  (11, '深渊海神竿',     'ROD',  80000, 9, '🌊', '海神遗物，承重无上限，万钧巨鱼皆可钓',     48, 3000000, -1),
   (5,  '普通鱼饵',       'BAIT', 10,    0, '🪱', '每次抛竿消耗 1 个',                        50, 0,       0),
   (6,  '豪华鱼饵',       'BAIT', 35,    1, '🦐', '提升稀有鱼概率',                          60, 0,       0),
   (10, '深海秘饵',       'BAIT', 90,    3, '🧪', '大幅提升稀有 / 神话鱼概率',                65, 0,       0),

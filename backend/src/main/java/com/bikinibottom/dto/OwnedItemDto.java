@@ -32,8 +32,8 @@ public class OwnedItemDto {
     /** 鱼线承重（斤） */
     private Integer lineStrength;
 
-    /** 最大可钓重量（斤） */
-    private Integer maxCatchWeight;
+    /** 最大可钓重量（斤）；-1 表示无上限 */
+    private Long maxCatchWeight;
 
     /** 描述 */
     private String description;

@@ -61,8 +61,8 @@ public class GameProfile {
     /** 当前有效鱼线承重（斤），取钓竿与鱼线工具的最大值 */
     private Integer lineStrength;
 
-    /** 当前最大可钓重量（斤），取钓竿与鱼线工具的最大值 */
-    private Integer maxCatchWeight;
+    /** 当前最大可钓重量（斤），取钓竿与鱼线工具的最大值；-1 表示无上限 */
+    private Long maxCatchWeight;
 
     /** 鱼饵总数 */
     private Integer totalBait;

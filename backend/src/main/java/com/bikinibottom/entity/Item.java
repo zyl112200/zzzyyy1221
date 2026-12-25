@@ -32,8 +32,8 @@ public class Item implements Serializable {
     /** 鱼线承重（斤）：鱼超过该重量后极易挣断鱼线；0 表示不提供承重 */
     private Integer lineStrength;
 
-    /** 最大可钓重量（斤）：装备后能遇到的最大鱼；0 表示不限制 */
-    private Integer maxCatchWeight;
+    /** 最大可钓重量（斤）：装备后能遇到的最大鱼；-1 表示无上限，0 表示默认上限 */
+    private Long maxCatchWeight;
 
     /** 展示用 emoji */
     private String icon;
